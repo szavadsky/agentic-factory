@@ -1,16 +1,20 @@
 /** Repository, run and fallback configuration shapes. */
 
 import type { FindingSeverity } from "../../core/checks/findings.js";
-import type { LeaseResourceMinimum } from "../../core/lease-store-types.js";
-import type { Finding } from "../findings-types.js";
 import type { Repo } from "../../core/git/repo.js";
+import type { LeaseResourceMinimum } from "../../core/lease-store-types.js";
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { SemaphoreDeclaration } from "../../core/semaphores-types.js";
 import type { Harness } from "../../harness/types.js";
+import type { Finding } from "../findings-types.js";
+import type { InfraHandlingState } from "../infra-types.js";
 import type { PriceSource } from "../openrouter.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { PoolReset } from "../quota-pools.js";
+import type { SessionPolicies } from "../session-types.js";
+import type { SessionStoreConfig } from "../sessions-types.js";
 import type { DrainController } from "../signals.js";
+import type { ExecutionReviewConfig } from "./execution-review.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
@@ -18,19 +22,16 @@ import type {
   HierarchyConfig,
   IngestionStepConfig,
   Limits,
-  PmConfig,
   PartialTimeouts,
+  PmConfig,
   TurnSpec,
 } from "./flow.js";
 import type { HarnessConfig } from "./harness.js";
 import type { StallDecision } from "./outcome.js";
-import type { ArtifactStore } from "./stores.js";
-import type { StoredCauseKind } from "./state.js";
-import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
-import type { InfraHandlingState } from "../infra-types.js";
-import type { SessionStoreConfig } from "../sessions-types.js";
 import type { DashboardConfig, ReportsConfig } from "./services.js";
-import type { SessionPolicies } from "../session-types.js";
+import type { StoredCauseKind } from "./state.js";
+import type { ArtifactStore } from "./stores.js";
+import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 
 export type {
   InfraHandlingState,
@@ -210,6 +211,8 @@ export interface ProcessConfig {
   reminders: number;
   /** Task files past which the architect prompt suggests a saga; absent renders no reminder. */
   sagaTaskCount?: number;
+  /** When the tech lead reviews the execution; absent or `at: 0` never calls him by score. */
+  executionReview?: ExecutionReviewConfig;
   /** Wasted turns of one cause across iterations at or above which the pack proposes a spike; defaults to 2. */
   wasteSpikeThreshold?: number;
   calibration?: string;
@@ -293,7 +296,7 @@ export interface RunConfig {
     /** Semaphore every script-only turn holds; absent uses implicit `script`. */
     scriptSemaphore?: string;
     iterations: number;
-    /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
+    /** Tech lead re-runs per iteration; exhausted rounds consult the architect. */
     planCheckRounds: number;
     /** Amends one parked slug may receive per iteration; absent uses the default. */
     parkAmends?: number;

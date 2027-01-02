@@ -7,8 +7,7 @@ import {
   stallProvenance,
   steerProvenance,
 } from "../mailbox.js";
-import type { PlanFile } from "../plan-file.js";
-import { planCancellations } from "../plan-file.js";
+import { type PlanFile, planCancellations } from "../plan-file.js";
 import { appendCancel, scriptMeta } from "../record.js";
 import { relatedIntentFindings } from "../task-intent-slugs.js";
 import { milestoneFindings } from "../task-milestones.js";
@@ -23,11 +22,12 @@ import type {
   KernelRuntime,
   State,
   TaskFile,
+  TaskState,
   TaskTypeDefinition,
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
 import * as taskWrites from "../task-writer.js";
-import { designTaskFiles } from "./design.js";
+import { expandTaskFiles } from "../task-expansion.js";
 import { planRestoreFindings } from "./plan-restore.js";
 import { pmRuleFinding } from "./rules.js";
 import type { PlanSnapshot, TurnSnapshot } from "./types.js";
@@ -117,7 +117,7 @@ export async function restoreTurn(
   };
 }
 function parseTasks(
-  texts: Map<string, string>,
+  texts: ReadonlyMap<string, string>,
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
 ): {
   tasks: TaskFile[];
@@ -147,16 +147,44 @@ function parseTasks(
   return { tasks, findings, findingSlugs };
 }
 
-function frozenSlugs(state: State): string[] {
-  return Object.entries(state.tasks)
-    .filter(([, task]) => isFrozenStatus(task.status))
-    .map(([slug]) => slug)
-    .sort();
+/** What the graph, the related intents and the milestones of a task set get wrong. */
+async function taskSetFindings(
+  runtime: StepEnv,
+  tasks: TaskFile[],
+  state: State,
+): Promise<string[]> {
+  const status = taskStatuses(state);
+  return [
+    ...validateTaskGraph(tasks, { status, state }),
+    ...(await relatedIntentFindings(runtime, tasks, status)),
+    ...(await milestoneFindings(runtime, tasks, status)),
+  ];
 }
 
-function cancelledSlugs(state: State): string[] {
+/** Parse and graph findings over task texts that need not be on disk. */
+export async function graphFindingsOf(
+  runtime: StepEnv,
+  state: State,
+  texts: ReadonlyMap<string, string>,
+): Promise<ReturnType<typeof parseTasks>> {
+  const parsed = parseTasks(texts, runtime.configs.process.taskTypes);
+  return {
+    ...parsed,
+    findings: [
+      ...new Set([
+        ...parsed.findings,
+        ...(await taskSetFindings(runtime, parsed.tasks, state)),
+      ]),
+    ],
+  };
+}
+
+function slugsWith(
+  state: State,
+  matches: (status: TaskState["status"]) => boolean,
+): string[] {
   return Object.entries(state.tasks)
-    .filter(([, task]) => task.status === "cancelled")
+    .filter(([, task]) => matches(task.status))
     .map(([slug]) => slug)
     .sort();
 }
@@ -184,7 +212,7 @@ async function reconcile(
   findings.push(
     ...(await deletedTaskFindings(runtime, opts.state, taskSnapshot, texts)),
   );
-  findings.push(...(await designTaskFiles(runtime, opts.state, taskSnapshot)));
+  findings.push(...(await expandTaskFiles(runtime, opts.state, taskSnapshot)));
   if (findings.length > 0) {
     await runtime.store.appendRecord(
       scriptMeta(opts.iteration, "pm-reconcile", { round: opts.round }),
@@ -202,7 +230,7 @@ async function frozenTaskFindings(
   texts: Map<string, string>,
 ): Promise<string[]> {
   const findings: string[] = [];
-  for (const slug of frozenSlugs(state)) {
+  for (const slug of slugsWith(state, isFrozenStatus)) {
     const original = taskSnapshot.get(slug);
     const now = texts.get(slug);
     if (original === undefined) {
@@ -270,7 +298,7 @@ async function cancelledTaskFindings(
   texts: Map<string, string>,
 ): Promise<string[]> {
   const findings: string[] = [];
-  for (const slug of cancelledSlugs(state)) {
+  for (const slug of slugsWith(state, (status) => status === "cancelled")) {
     const original = taskSnapshot.get(slug);
     if (original === undefined) continue;
     if (texts.get(slug) === original) continue;
@@ -292,11 +320,11 @@ async function deletedTaskFindings(
   taskSnapshot: Map<string, string>,
   texts: Map<string, string>,
 ): Promise<string[]> {
-  const frozen = new Set(frozenSlugs(state));
-  const cancelled = new Set(cancelledSlugs(state));
   const findings: string[] = [];
   for (const [slug, original] of taskSnapshot) {
-    if (texts.has(slug) || frozen.has(slug) || cancelled.has(slug)) continue;
+    const status = state.tasks[slug]?.status ?? "new";
+    if (texts.has(slug) || isFrozenStatus(status) || status === "cancelled")
+      continue;
     let source = "";
     try {
       source = parseTaskFile(
@@ -332,43 +360,23 @@ function deletionFinding(slug: string, source: string): string {
   }
   return `task "${slug}" was deleted; restored: a task leaves only through the plan's cancelled line or a PM decision`;
 }
+/** `reconcileTurn` with each finding once. */
+export async function graphFindingsWithSlugs(
+  runtime: StepEnv,
+  opts: { iteration: number; state: State; round: number },
+  plansBefore: readonly PlanSnapshot[],
+  taskSnapshot: Map<string, string>,
+): Promise<ReconciledTurn> {
+  const turn = await reconcileTurn(runtime, opts, plansBefore, taskSnapshot);
+  return { ...turn, findings: [...new Set(turn.findings)] };
+}
+
 /**
  * What the task graph itself raises, before any turn's outcome is read: the
  * reconcile findings, the parse findings and the graph validation. The PM
  * ladder takes it once as the baseline, so a finding no rung can fix never
  * costs a rung.
  */
-/**
- * Graph findings plus exact origin slugs for parse findings (whose messages
- * do not always repeat the file slug).
- */
-export async function graphFindingsWithSlugs(
-  runtime: StepEnv,
-  opts: { iteration: number; state: State; round: number },
-  plansBefore: readonly PlanSnapshot[],
-  taskSnapshot: Map<string, string>,
-): Promise<{
-  findings: string[];
-  findingSlugs: Map<string, string[]>;
-  texts: Map<string, string>;
-  tasks: TaskFile[];
-}> {
-  taskWrites.absorbOtherWrites(taskSnapshot);
-  const findings = await reconcile(runtime, opts, plansBefore, taskSnapshot);
-  const texts = await runtime.store.tasks.texts();
-  const {
-    tasks,
-    findings: parseFindings,
-    findingSlugs,
-  } = parseTasks(texts, runtime.configs.process.taskTypes);
-  findings.push(...parseFindings);
-  const status = taskStatuses(opts.state);
-  findings.push(...validateTaskGraph(tasks, { status }));
-  findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
-  findings.push(...(await milestoneFindings(runtime, tasks, status)));
-  return { findings: [...new Set(findings)], findingSlugs, texts, tasks };
-}
-
 export async function graphFindings(
   runtime: StepEnv,
   opts: { iteration: number; state: State; round: number },
@@ -460,6 +468,8 @@ export async function readTasks(runtime: StepEnv): Promise<{
 /** What a PM turn left behind: the reconcile findings, its texts and tasks. */
 interface ReconciledTurn {
   findings: string[];
+  /** The task files each parse finding came from; its message may not name one. */
+  findingSlugs: Map<string, string[]>;
   texts: Map<string, string>;
   tasks: TaskFile[];
   parseFindings: string[];
@@ -479,14 +489,12 @@ export async function reconcileTurn(
   taskWrites.absorbOtherWrites(taskSnapshot);
   const findings = await reconcile(runtime, opts, plansBefore, taskSnapshot);
   const texts = await runtime.store.tasks.texts();
-  const { tasks, findings: parseFindings } = parseTasks(
-    texts,
-    runtime.configs.process.taskTypes,
-  );
+  const {
+    tasks,
+    findings: parseFindings,
+    findingSlugs,
+  } = parseTasks(texts, runtime.configs.process.taskTypes);
   findings.push(...parseFindings);
-  const status = taskStatuses(opts.state);
-  findings.push(...validateTaskGraph(tasks, { status }));
-  findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
-  findings.push(...(await milestoneFindings(runtime, tasks, status)));
-  return { findings, texts, tasks, parseFindings };
+  findings.push(...(await taskSetFindings(runtime, tasks, opts.state)));
+  return { findings, findingSlugs, texts, tasks, parseFindings };
 }

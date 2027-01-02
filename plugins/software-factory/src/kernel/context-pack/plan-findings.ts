@@ -28,7 +28,7 @@ export function formatPlanFinding(finding: NumberedPlanFinding): string {
   return `${finding.number}. ${source}${finding.planLine} — ${finding.finding}`;
 }
 
-/** One undisposed concern line for the checker's brief: the id it names in `planCheck.concerns`, its kind, what the concern is, any tasks the PM marked held, and where it was raised. */
+/** One undisposed concern line for the tech lead's brief: the id it names in `planCheck.concerns`, its kind, what the concern is, any tasks the PM marked held, and where it was raised. */
 export function formatOpenConcern(
   concern: ForwardedConcern,
   held: readonly string[] = [],

@@ -2,7 +2,12 @@
 
 import { z } from "zod";
 import { isJsonObject } from "../../core/json.js";
+import { executionReviewSchema } from "./execution-review.js";
 import { gateAdjudicationSchema } from "./gate-adjudication.js";
+import {
+  optionalOutcomeSlugSchema,
+  outcomeSlugSchema,
+} from "./outcome-slug.js";
 
 /** Contract version stamped on new outcome records; unversioned records are legacy. */
 export const OUTCOME_CONTRACT_VERSION = 2;
@@ -104,26 +109,6 @@ export const steerRouteEntrySchema = z.object({
 });
 
 /**
- * Strips markdown code ticks and surrounding whitespace from a slug.
- * Empty after stripping is rejected by the schema.
- */
-export function normalizeSlug(raw: string): string {
-  return raw.replace(/^[\s`]+|[\s`]+$/g, "");
-}
-
-/** Schema that normalises a slug string at the schema boundary. */
-export const outcomeSlugSchema = z.preprocess(
-  (val) => (typeof val === "string" ? normalizeSlug(val) : val),
-  z.string().min(1),
-);
-
-/** Schema that normalises an optional slug string at the schema boundary. */
-const optionalOutcomeSlugSchema = z.preprocess(
-  (val) => (typeof val === "string" ? normalizeSlug(val) : val),
-  z.string().min(1).optional(),
-);
-
-/**
  * What the PM does with one parked slug: amend keeps the slug (a new
  * revision of its file), cancel spends it, replace and split continue the kept
  * branch under new slugs, leave defers to the architect.
@@ -162,7 +147,7 @@ export function migrateStallRoutes(raw: unknown): unknown {
   };
 }
 
-/** One plan item's check result: what the checker inspected and what it showed. */
+/** One plan item's check result: what the tech lead inspected and what it showed. */
 export const planCheckEvidenceSchema = z.object({
   item: outcomeSlugSchema,
   status: z.enum(["done", "missing", "below-standard", "unverifiable"]),
@@ -171,7 +156,7 @@ export const planCheckEvidenceSchema = z.object({
 export type PlanCheckEvidence = z.infer<typeof planCheckEvidenceSchema>;
 
 /**
- * One follow-up the checker names without new direction. A parked slug gets
+ * One follow-up the tech lead names without new direction. A parked slug gets
  * the PM's four decisions — amend under the same slug, cancel, replace
  * with one new task, split into several; a dead dep or unmerged work keeps its
  * mechanical fix; `new` asks for a fresh task under an existing milestone.
@@ -195,23 +180,23 @@ export const planCheckFollowUpSchema = z.object({
   dep: optionalOutcomeSlugSchema,
   /** A `new` follow-up's plan milestone slug; absent for every other kind. */
   milestone: z.string().min(1).optional(),
-  /** A `new` follow-up's cited concern keys from the checker's brief; absent for every other kind. */
+  /** A `new` follow-up's cited concern keys from the tech lead's brief; absent for every other kind. */
   concerns: z.array(z.string().trim().min(1)).optional(),
   reason: z.string().min(1),
 });
 export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;
 
 /**
- * What the checker decided about one brief-listed concern: it answered the
+ * What the tech lead decided about one brief-listed concern: it answered the
  * concern in its own check (`resolve`), a follow-up it emits does the work
  * (`task`, naming that follow-up's slug), the PM's fold or close is wrong
  * (`reopen`), it closes the concern as not real / needs no work (`dismiss`),
  * or it explicitly escalates the concern to the architect (`architect`,
- * carrying its decision reason). A concern the checker leaves out stays open
+ * carrying its decision reason). A concern the tech lead leaves out stays open
  * for a later check or the PM; a PM-handled one stays handled.
  */
 const planCheckConcernSchema = z.object({
-  /** The concern's id from the checker's brief. */
+  /** The concern's id from the tech lead's brief. */
   id: z.string().min(1),
   action: z.enum(["resolve", "task", "reopen", "dismiss", "architect"]),
   /** A `task` concern's follow-up slug; absent for `resolve`, `reopen`, `dismiss` and `architect`. */
@@ -221,9 +206,9 @@ const planCheckConcernSchema = z.object({
 export type PlanCheckConcern = z.infer<typeof planCheckConcernSchema>;
 
 /**
- * What the checker decided about one waiting PM follow-up task: `keep` lets it
- * start as written, `shrink` lets it start narrowed (with `reason` stating the
- * narrower scope), and `drop` closes it with its concern and frees dependents.
+ * What an older follow-up review decided about one waiting follow-up: it
+ * starts as written (`keep`) or narrowed (`shrink`), or is closed with its
+ * concern (`drop`). Read from records only; an execution review decides now.
  */
 const planCheckFollowUpReviewSchema = z.object({
   slug: outcomeSlugSchema,
@@ -232,7 +217,7 @@ const planCheckFollowUpReviewSchema = z.object({
 });
 
 /**
- * The checker's report: the kernel resumes dispatch on `progress` and
+ * The tech lead's report: the kernel resumes dispatch on `progress` and
  * consults the architect on `architect`. One enum, because the kernel
  * branches on it.
  */
@@ -247,7 +232,7 @@ export type PlanCheck = z.infer<typeof planCheckSchema>;
 export type PlanCheckVerdict = PlanCheck["verdict"];
 
 /**
- * One plan-check follow-up the PM routed: `continue` carries the checker's
+ * One plan-check follow-up the PM routed: `continue` carries the tech lead's
  * kind out now (amend, cancel, replace, split, a dead-dep drop), `leave` keeps
  * it for the architect.
  */
@@ -403,6 +388,8 @@ export const outcomeRoleFields = {
   stallRoutes: z.array(stallRouteEntrySchema).optional(),
   // The kernel branches on the verdict.
   planCheck: planCheckSchema.optional(),
+  // The kernel applies the delivered task files and keeps the call for the architect.
+  executionReview: executionReviewSchema.optional(),
   // Findings reach the architect before the PM; no verdict is taken here.
   planReview: planReviewOutcomeSchema.optional(),
   // The kernel resumes amended/continued follow-ups, cancels a cancel

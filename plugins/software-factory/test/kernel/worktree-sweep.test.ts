@@ -5,7 +5,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   prepareIntegrationCheckout,
@@ -53,7 +53,7 @@ function taskWt(goal: E2EGoal, slug: string): string {
   return path.join(goalPaths(goal).worktreeRoot, "demo-tasks", slug);
 }
 
-/** Scripts the plan checker so the architect runs in the same boundary turn. */
+/** Scripts the tech lead so the architect runs in the same boundary turn. */
 function scriptPlanCheckProgress(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
@@ -65,7 +65,7 @@ function scriptPlanCheckProgress(harness: FakeHarness): void {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }), fallback: true },
+    { when: whenTurn({ step: TECH_LEAD_STEP }), fallback: true },
   );
 }
 

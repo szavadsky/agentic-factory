@@ -45,7 +45,11 @@ const PATH_VAR_NAMES: Record<string, string> = {
 };
 
 /** Artifact vars that only need a path: no summary, or `steers_index` is it. */
-const PATH_ONLY: ReadonlySet<string> = new Set(["outcome_schema", "steers"]);
+const PATH_ONLY: ReadonlySet<string> = new Set([
+  "outcome_schema",
+  "steers",
+  "consult_ask",
+]);
 
 /** Every derived path/summary variable for the artifact-body prompt vars. */
 export function preparedContextVarSpecs(): PreparedContextVarSpec[] {

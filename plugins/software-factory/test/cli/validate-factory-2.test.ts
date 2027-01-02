@@ -207,8 +207,8 @@ function registerFactoryValidatePart17(): void {
     "bounds a plan-check follow-up by the plan's bullets",
     withTmp(async (root) => {
       writeFile(root, "plan.md", "# Plan\n\n- alpha — Alpha works.\n");
-      const record = "records/00012-i1-plancheck-r1";
-      writeFile(root, `${record}/started.yaml`, STARTED("plancheck"));
+      const record = "records/00012-i1-techlead-r1";
+      writeFile(root, `${record}/started.yaml`, STARTED("techlead"));
       const outside = writeFile(
         root,
         `${record}/outcome.yaml`,
@@ -333,8 +333,8 @@ function registerFactoryValidatePart20(): void {
         `ending:\n  ending: integrate\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
       );
       writeFile(root, "plan.md", "# Plan\n\n- beta — Beta works.\n");
-      const record = "records/00042-i1-plancheck-r1";
-      writeFile(root, `${record}/started.yaml`, STARTED("plancheck"));
+      const record = "records/00042-i1-techlead-r1";
+      writeFile(root, `${record}/started.yaml`, STARTED("techlead"));
       const id = recordedConcernId({ kind: "risk", text: concernText });
       const accepted = writeFile(
         root,

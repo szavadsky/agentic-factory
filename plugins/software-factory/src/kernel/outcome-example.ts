@@ -27,7 +27,7 @@ const BASE_OUTCOME_FIELDS = [
 /**
  * Reporting fields a prompt's turns deliver beyond the base shape and the one
  * field its expectation gates: the PM routes steers, stalls and plan-check
- * follow-ups, and the checker reports a plan check. An ask-only field arrives
+ * follow-ups, and the tech lead reports a plan check. An ask-only field arrives
  * through `extraFields`, so an unasked step's example does not show it.
  */
 const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
@@ -38,11 +38,13 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
     "decisions",
     "tradeoffs",
   ],
+  "architect-brief": ["decisions", "tradeoffs"],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
   "pack-preparer": ["packSections"],
   pm: ["steerRoutes", "stallRoutes", "planCheckRoutes"],
-  "plan-checker": ["planCheck"],
+  "tech-lead": ["planCheck"],
+  "tech-lead-review": ["executionReview"],
   codereview: ["planReview"],
   "review-architect": ["planReview"],
   reviewer: ["findings", "gateAdjudications"],
@@ -73,6 +75,13 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "planCheck.followUps[].slug": "alpha",
   "planCheck.followUps[].dep": "beta",
   "planCheck.followUps[].reason": "dependency beta is parked",
+  "executionReview.decisions[].slug": "alpha",
+  "executionReview.decisions[].reason": "what two later tasks build on",
+  "executionReview.concerns[].id": "c1",
+  "executionReview.concerns[].slug": "alpha",
+  "executionReview.concerns[].reason": "the change belongs into this task",
+  "executionReview.ask":
+    "keep the reader of old records, or drop it? beta waits for the answer",
   "planReview.technical[].planLine":
     "- `outcome-examples` — render a filled outcome example per step",
   "planReview.technical[].finding":
@@ -105,6 +114,7 @@ const SAMPLE_ENUM: Readonly<Record<string, string>> = {
   "cicdConcern.kind": "failing",
   "packSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
+  "executionReview.consult": "brief",
 };
 
 /**
@@ -264,12 +274,13 @@ function exampleFields(
   extraFields: readonly string[] = [],
 ): Set<string> {
   const profile = exampleProfile(output);
-  return new Set([
+  const fields = new Set([
     ...BASE_OUTCOME_FIELDS,
     ...(PROMPT_OUTCOME_FIELDS[prompt] ?? []),
     ...(profile.gate ? [profile.gate] : []),
     ...extraFields,
   ]);
+  return fields;
 }
 
 /**

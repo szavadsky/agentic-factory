@@ -5,7 +5,7 @@ import type { StepRecord } from "./types.js";
 type ConcernDispositionKind =
   | "task"
   | "follow-up"
-  | "plan-checker"
+  | "tech-lead"
   | "architect"
   | "duplicate"
   | "addressed"

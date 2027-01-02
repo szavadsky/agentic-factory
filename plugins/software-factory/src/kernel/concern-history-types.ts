@@ -8,7 +8,7 @@ export interface ConcernDecisionSummary {
   kind: string;
   text: string;
   decision: ConcernDisposition["kind"];
-  /** Who decided: the PM, plan checker, architect, or the task/kernel fact that closed it. */
+  /** Who decided: the PM, tech lead, architect, or the task/kernel fact that closed it. */
   decider: string;
   reason?: string;
   task?: string;

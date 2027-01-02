@@ -85,7 +85,7 @@ describe("iteration summary origins and summons", () => {
         "utf8",
       );
       expect(text).toContain(
-        "## Origins\n- architect-bullet: 1\n- pm-follow-up: 1\n- checker-new: 1\n- pm-derive: 1",
+        "## Origins\n- architect-bullet: 1\n- pm-follow-up: 1\n- plan-check-new: 1\n- pm-derive: 1",
       );
       expect(text).toContain(
         "## Summons\n- initial: 1\n- steer: 1\n- unknown: 1",

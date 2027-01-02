@@ -1,7 +1,6 @@
 /**
- * The concern-fold protocol shared by the concerns turn and the plan-check
- * turn: the validity ask a folded task's brief carries, and the checks that
- * the brief carries each folded key's text with it.
+ * Concerns a task cites: the section the kernel writes into its body, and the
+ * checks that folding one into an existing task changes nothing else of it.
  */
 
 import {
@@ -16,15 +15,19 @@ import {
 import type { StepRecord, TaskFile } from "../types.js";
 import { pmRuleFinding } from "./rules.js";
 
-/**
- * The validity ask a folded task's brief carries after the concern text,
- * verbatim: the task judges the concern instead of inheriting the PM's fold.
- * The PM prompt renders this constant, so the two cannot drift.
- */
+/** What a cited concern asks of the task: judge it, do not inherit it. */
 export const FOLD_VALIDITY_ASK =
   "judge whether it is valid; address it or report it invalid with evidence";
 
-function collapseWhitespace(text: string): string {
+/** The heading of a cited concern's or debt's section: the word, then an id, which always carries a digit. */
+export const FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\s+(?=\S*\d)\S+/;
+
+/** The section a task body carries for a concern it cites. */
+export function concernFoldSection(id: string, text: string): string {
+  return `## Concern ${id}\n\n${text.trim()}\n\n${FOLD_VALIDITY_ASK}`;
+}
+
+export function collapseWhitespace(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
@@ -33,7 +36,7 @@ function collapseWhitespace(text: string): string {
  * by every reference it carries: its recorded id, its legacy recorded id, its
  * own id, and each identity concernIdentitiesForRecord yields; a forward line
  * by its forward and legacy-forward ids. Cited keys with no raising record
- * stay absent, so their brief check is skipped. `present` maps each text to
+ * stay absent. `present` maps each text to
  * the form the judged turn read it in.
  */
 export function concernTexts(
@@ -60,43 +63,6 @@ export function concernTexts(
     }
   }
   return texts;
-}
-
-/**
- * Findings for a task that gains concern keys without carrying them: each
- * key's brief must hold the concern text with the validity ask, so the task
- * judges the concern it owns. Keys with no known text (debt ids) are skipped.
- */
-export function foldBriefFindings(
-  slug: string,
-  body: string,
-  gained: readonly string[],
-  texts: ReadonlyMap<string, string>,
-): string[] {
-  const known = gained.filter((key) => texts.has(key));
-  if (known.length === 0) return [];
-  const findings: string[] = [];
-  const brief = collapseWhitespace(body);
-  for (const key of known) {
-    const text = collapseWhitespace(texts.get(key) ?? "");
-    if (text && !brief.includes(text)) {
-      findings.push(
-        pmRuleFinding(
-          "fold-brief",
-          `task "${slug}" folds ${key} but its brief carries no concern text; carry the text with the validity ask`,
-        ),
-      );
-    }
-  }
-  if (!brief.includes(FOLD_VALIDITY_ASK)) {
-    findings.push(
-      pmRuleFinding(
-        "fold-brief",
-        `task "${slug}" folds a concern but its brief carries no validity ask ("${FOLD_VALIDITY_ASK}")`,
-      ),
-    );
-  }
-  return findings;
 }
 
 /**
@@ -139,7 +105,7 @@ export function foldEditFindings(
     findings.push(
       pmRuleFinding(
         "fold-only",
-        `task "${slug}" was edited beyond its fold; changed: ${changed.join(", ")}. A fold adds only concern keys and their text with the validity ask, never re-derives the brief or changes another field.`,
+        `task "${slug}" was edited beyond its fold; changed: ${changed.join(", ")}. A fold adds only ids to \`concerns:\`.`,
       ),
     );
   }
@@ -176,7 +142,7 @@ export function foldEditFindings(
     findings.push(
       pmRuleFinding(
         "fold-only",
-        `task "${slug}" was edited beyond its fold (body); its brief no longer contains the previous body text. A fold only extends the brief with the concern text and validity ask, never re-derives it.`,
+        `task "${slug}" was edited beyond its fold (body); its body no longer contains the previous text. A fold adds only ids to \`concerns:\`.`,
       ),
     );
   }

@@ -33,7 +33,7 @@ describe("boundary drained epic plan checks", () => {
         runtime.store.appendRecord(
           {
             iteration: 1,
-            step: "plancheck",
+            step: "techlead",
             round: 1,
             actor: "agent",
             ...(architect ? { architect } : {}),
@@ -107,7 +107,7 @@ describe("boundary drained epic plan checks", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "plancheck" }) },
+        { when: whenTurn({ step: "techlead" }) },
       );
 
       const boundary = await runBoundary(runtime, {
@@ -138,7 +138,7 @@ describe("boundary drained epic plan checks", () => {
       expect(contextData).toContain("goal holds");
       expect(contextData).toContain("gate covers alpha now");
       expect(contextData).toContain("gate covers beta");
-      expect(contextData).toMatch(/records\/\d+-i1-plancheck/);
+      expect(contextData).toMatch(/records\/\d+-i1-techlead/);
     } finally {
       cleanupFlowRepo(repo);
     }

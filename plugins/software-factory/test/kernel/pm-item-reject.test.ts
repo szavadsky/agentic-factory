@@ -50,7 +50,7 @@ function writeFourSoundAndOneBroken(
 }
 
 describe("PM per-item edit rejection", () => {
-  it("keeps sound tasks, rejects only the broken item, dispatches non-dependents, holds dependent naming it, and records checker decision after one PM answer", async () => {
+  it("keeps sound tasks, rejects only the broken item, dispatches non-dependents, holds dependent naming it, and records tech lead decision after one PM answer", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const fake = new FakeHarness({ id: "fake" });
@@ -61,14 +61,14 @@ describe("PM per-item edit rejection", () => {
         "utf8",
       );
       const pmPrompts: string[] = [];
-      let checkerPrompt = "";
+      let techLeadPrompt = "";
       let pmCalls = 0;
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
 
       fake.script(
         (req, ctx) => {
-          checkerCalls += 1;
-          checkerPrompt = promptWithFolder(req);
+          techLeadCalls += 1;
+          techLeadPrompt = promptWithFolder(req);
           ctx.writeOutcome(
             outcome({
               summary: "needs architect input on broken",
@@ -88,7 +88,7 @@ describe("PM per-item edit rejection", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "plancheck" }) },
+        { when: whenTurn({ step: "techlead" }) },
       );
 
       fake.script(
@@ -148,16 +148,16 @@ describe("PM per-item edit rejection", () => {
       });
       expect(pmResult.status).toBe("done");
       expect(pmCalls).toBe(2);
-      expect(checkerCalls).toBe(1);
+      expect(techLeadCalls).toBe(1);
 
       // PM retry saw only broken and its finding, noting valid edits stand.
       expect(pmPrompts[1]).toContain("broken");
       expect(pmPrompts[1]).toContain("extra_bad_key");
 
-      // Plan checker saw broken, its finding, and the PM's answer.
-      expect(checkerPrompt).toContain("broken");
-      expect(checkerPrompt).toContain("extra_bad_key");
-      expect(checkerPrompt).toContain("cannot formalize broken yet");
+      // Tech lead saw broken, its finding, and the PM's answer.
+      expect(techLeadPrompt).toContain("broken");
+      expect(techLeadPrompt).toContain("extra_bad_key");
+      expect(techLeadPrompt).toContain("cannot formalize broken yet");
 
       // Only broken was rolled back; sound tasks remain.
       const records = await runtime.store.listRecords();
@@ -211,16 +211,16 @@ describe("PM per-item edit rejection", () => {
     }
   });
 
-  it("resolves a rejected parseable-but-invalid item when the PM fixes it on its one answer turn without calling the plan checker", async () => {
+  it("resolves a rejected parseable-but-invalid item when the PM fixes it on its one answer turn without calling the tech lead", async () => {
     const { root, runtime, fake } = await pmLadderSetup([]);
     try {
       let pmCalls = 0;
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
       fake.script(
         (req, ctx) => {
           const id = fakeTurnIdentity(req);
-          if (id.step === "plancheck") {
-            checkerCalls += 1;
+          if (id.step === "techlead") {
+            techLeadCalls += 1;
             ctx.writeOutcome(outcome({ summary: "should not run" }));
             return fakeTurnResult(req);
           }
@@ -247,7 +247,7 @@ describe("PM per-item edit rejection", () => {
       });
       expect(res.status).toBe("done");
       expect(pmCalls).toBe(2);
-      expect(checkerCalls).toBe(0);
+      expect(techLeadCalls).toBe(0);
 
       const records = await runtime.store.listRecords();
       const decisionRec = records.find((r) => r.step === PM_ITEM_DECISION_STEP);
@@ -273,29 +273,29 @@ describe("PM per-item edit rejection", () => {
 });
 
 describe("PM item decisions after the answer turn", () => {
-  it("keeps the rejected item open for the next PM turn when the plan checker cannot run", async () => {
+  it("keeps the rejected item open for the next PM turn when the tech lead cannot run", async () => {
     const { root, runtime, fake } = await pmLadderSetup([]);
     try {
-      runtime.configs.run.aliases["plan-checker"] = {
+      runtime.configs.run.aliases["tech-lead"] = {
         harness: "fake",
         model: "fake-check",
       };
       runtime.configs.run.onInfra = "stop";
       let pmCalls = 0;
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
       const prompts: string[] = [];
       fake.script(
         (req) => {
-          checkerCalls += 1;
+          techLeadCalls += 1;
           return fakeTurnResult(req, {
             stop: {
               kind: "infra",
               cause: "quota",
-              details: "checker offline",
+              details: "tech lead offline",
             },
           });
         },
-        { when: whenTurn({ step: "plancheck" }) },
+        { when: whenTurn({ step: "techlead" }) },
       );
       fake.script(
         (req, ctx) => {
@@ -322,7 +322,7 @@ describe("PM item decisions after the answer turn", () => {
         cwd: root,
       });
       expect(first.status).toBe("done");
-      expect(checkerCalls).toBe(1);
+      expect(techLeadCalls).toBe(1);
 
       const afterFirst = await runtime.store.listRecords();
       const unavailable = afterFirst.find(
@@ -331,8 +331,8 @@ describe("PM item decisions after the answer turn", () => {
       expect(unavailable?.ok).toBe(false);
       expect(unavailable?.pmItems?.[0]).toMatchObject({
         slug: "broken",
-        status: "checker-unavailable",
-        reason: "quota: checker offline",
+        status: "tech-lead-unavailable",
+        reason: "quota: tech lead offline",
       });
       expect(openRejectedPmItems(afterFirst).map((i) => i.slug)).toEqual([
         "broken",
@@ -366,23 +366,23 @@ describe("PM item decisions after the answer turn", () => {
     }
   });
 
-  it("keeps the rejected item open when the plan checker returns an unreadable report", async () => {
+  it("keeps the rejected item open when the tech lead returns an unreadable report", async () => {
     const { root, runtime, fake } = await pmLadderSetup([]);
     try {
-      runtime.configs.run.aliases["plan-checker"] = {
+      runtime.configs.run.aliases["tech-lead"] = {
         harness: "fake",
         model: "fake-check",
       };
       runtime.configs.run.onInfra = "stop";
       let pmCalls = 0;
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
       for (let call = 0; call < 2; call += 1) {
         fake.script(
           (req) => {
-            checkerCalls += 1;
+            techLeadCalls += 1;
             return fakeTurnResult(req, { text: "not valid yaml" });
           },
-          { when: whenTurn({ step: "plancheck" }) },
+          { when: whenTurn({ step: "techlead" }) },
         );
       }
       fake.script(
@@ -404,13 +404,13 @@ describe("PM item decisions after the answer turn", () => {
         cwd: root,
       });
       expect(res.status).toBe("done");
-      expect(checkerCalls).toBe(2);
+      expect(techLeadCalls).toBe(2);
       const records = await runtime.store.listRecords();
       const unavailable = records.find((r) => r.step === PM_ITEM_DECISION_STEP);
       expect(unavailable?.ok).toBe(false);
       expect(unavailable?.pmItems?.[0]).toMatchObject({
         slug: "broken",
-        status: "checker-unavailable",
+        status: "tech-lead-unavailable",
       });
       expect(unavailable?.pmItems?.[0]?.reason).toContain("invalid outcome");
       expect(openRejectedPmItems(records).map((i) => i.slug)).toEqual([
@@ -430,7 +430,7 @@ describe("PM item decisions after the answer turn", () => {
       fake.script(
         (req, ctx) => {
           const id = fakeTurnIdentity(req);
-          if (id.step === "plancheck") {
+          if (id.step === "techlead") {
             ctx.writeOutcome(
               outcome({
                 summary: "existing stays at original",

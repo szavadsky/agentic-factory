@@ -100,14 +100,14 @@ describe("status origins and summons", () => {
       plans: [{ rel: "plan.md", text: PLAN }],
       updatedAt: "2026-01-02T03:04:05.000Z",
     });
-    // alpha2 is a bullet despite its concern source; gamma is checker-new
+    // alpha2 is a bullet despite its concern source; gamma is plan-check-new
     // despite its milestone; theta names its milestone in the source; kappa
     // and parked1 match no rule and fall to the derive bucket.
     expect(status.origins).toEqual({
       "architect-bullet": 2,
       "pm-follow-up": 1,
-      "checker-new": 1,
-      "checker-rework": 1,
+      "plan-check-new": 1,
+      "plan-check-rework": 1,
       stall: 1,
       steer: 1,
       "pm-derive": 4,
@@ -120,6 +120,7 @@ describe("status origins and summons", () => {
       "iteration-done": 1,
       steer: 1,
       relaunch: 1,
+      consult: 0,
       unknown: 2,
     });
     const json = JSON.parse(JSON.stringify(status));
@@ -176,8 +177,8 @@ describe("status origins and summons", () => {
       expect(parsed.origins).toEqual({
         "architect-bullet": 2,
         "pm-follow-up": 1,
-        "checker-new": 0,
-        "checker-rework": 0,
+        "plan-check-new": 0,
+        "plan-check-rework": 0,
         stall: 0,
         steer: 0,
         "pm-derive": 0,
@@ -188,6 +189,7 @@ describe("status origins and summons", () => {
         "iteration-done": 0,
         steer: 0,
         relaunch: 0,
+        consult: 0,
         unknown: 1,
       });
     } finally {

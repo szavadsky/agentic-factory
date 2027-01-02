@@ -4,14 +4,14 @@ parks:
 - {seq: 26, slug: canary-command, revision: 0, cause: empty-diff, at: '2026-11-23T02:55:47.959Z'}
 - {seq: 44, slug: cap-falls-back, revision: 0, cause: empty-diff, at: '2026-11-23T03:05:35.215Z'}
 - {seq: 58, slug: cleanliness-no-scope, revision: 0, cause: failed, at: '2026-11-23T03:15:28.487Z'}
-- {seq: 60, slug: checker-every-consult, revision: 0, cause: empty-diff, at: '2026-11-23T03:16:09.107Z'}
+- {seq: 60, slug: tech-lead-every-consult, revision: 0, cause: empty-diff, at: '2026-11-23T03:16:09.107Z'}
 - {seq: 66, slug: cost-split, revision: 0, cause: failed, at: '2026-11-23T03:22:25.468Z'}
 - {seq: 75, slug: coding-rules-config, revision: 0, cause: empty-diff, at: '2026-11-23T03:28:35.437Z'}
 - {seq: 110, slug: effort-opaque-preflight, revision: 0, cause: empty-diff, at: '2026-11-23T03:59:56.785Z'}
 - {seq: 114, slug: flows-as-dags, revision: 0, cause: empty-diff, at: '2026-11-23T04:03:12.043Z'}
 - {seq: 123, slug: canary-command, revision: 1, cause: failed, at: '2026-11-23T04:19:34.900Z'}
 - {seq: 140, slug: cap-falls-back, revision: 1, cause: empty-diff, at: '2026-11-23T04:29:39.444Z'}
-- {seq: 145, slug: checker-every-consult, revision: 1, cause: empty-diff, at: '2026-11-23T04:31:15.903Z'}
+- {seq: 145, slug: tech-lead-every-consult, revision: 1, cause: empty-diff, at: '2026-11-23T04:31:15.903Z'}
 - {seq: 147, slug: coding-rules-config, revision: 1, cause: empty-diff, at: '2026-11-23T04:33:11.130Z'}
 - {seq: 156, slug: gate-speed, revision: 0, cause: empty-diff, at: '2026-11-23T04:51:15.946Z'}
 - {seq: 178, slug: goal-branch-current, revision: 0, cause: empty-diff, at: '2026-11-23T05:40:39.047Z'}
@@ -93,11 +93,11 @@ implement:
 - {seq: 16, slug: outcome-channel-spike, revision: 0, files: 1}
 - {seq: 20, slug: cap-falls-back, revision: 0, files: 8, resolved: true}
 - {seq: 23, slug: canary-command, revision: 0, files: 0}
-- {seq: 27, slug: checker-every-consult, revision: 0, files: 8}
+- {seq: 27, slug: tech-lead-every-consult, revision: 0, files: 8}
 - {seq: 35, slug: cap-falls-back, revision: 0, files: 0}
 - {seq: 43, slug: pitch-doc, revision: 0, files: 2}
 - {seq: 45, slug: artifact-lsp, revision: 0, files: 1}
-- {seq: 53, slug: checker-every-consult, revision: 0, files: 0}
+- {seq: 53, slug: tech-lead-every-consult, revision: 0, files: 0}
 - {seq: 54, slug: cleanliness-no-scope, revision: 0, files: 0, outcome: failed, resolved: true}
 - {seq: 59, slug: coding-rules-config, revision: 0, files: 10}
 - {seq: 61, slug: contributing-md, revision: 0, files: 1, resolved: true}
@@ -114,7 +114,7 @@ implement:
 - {seq: 115, slug: glitch-not-waste, revision: 0, files: 6}
 - {seq: 121, slug: canary-command, revision: 1, files: 0, outcome: failed, unresolved: true}
 - {seq: 132, slug: cap-falls-back, revision: 1, files: 0}
-- {seq: 134, slug: checker-every-consult, revision: 1, files: 0}
+- {seq: 134, slug: tech-lead-every-consult, revision: 1, files: 0}
 - {seq: 142, slug: coding-rules-config, revision: 1, files: 0, resolved: true}
 - {seq: 146, slug: glitch-not-waste, revision: 0, files: 7}
 - {seq: 148, slug: goal-branch-current, revision: 0, files: 98}
@@ -355,8 +355,8 @@ tasks:
 - {slug: canary-command, kind: development, revision: 1}
 - {slug: cap-falls-back-land, kind: development, revision: 0}
 - {slug: cap-falls-back, kind: development, revision: 1}
-- {slug: checker-every-consult-land, kind: development, revision: 0}
-- {slug: checker-every-consult, kind: development, revision: 1}
+- {slug: tech-lead-every-consult-land, kind: development, revision: 0}
+- {slug: tech-lead-every-consult, kind: development, revision: 1}
 - {slug: cleanliness-no-scope, kind: development, revision: 1}
 - {slug: coding-rules-config-land, kind: development, revision: 1}
 - {slug: coding-rules-config, kind: development, revision: 1}

@@ -464,12 +464,12 @@
                   "type": "string",
                   "minLength": 1
                 },
-                "description": "a `new` follow-up's cited concern keys from the checker's brief; absent for every other kind"
+                "description": "a `new` follow-up's cited concern keys from the tech lead's brief; absent for every other kind"
               },
               "reason": {
                 "type": "string",
                 "minLength": 1,
-                "description": "why the follow-up is needed"
+                "description": "what changes and why, in words the PM can copy into the task: the problem, its boundary, the trap"
               }
             },
             "required": [
@@ -478,7 +478,7 @@
               "reason"
             ]
           },
-          "description": "the mechanical follow-up list, each with kind, slug and reason; empty on `architect` and on a follow-up review"
+          "description": "the mechanical follow-up list, each with kind, slug and reason; empty on `architect`"
         },
         "concerns": {
           "type": "array",
@@ -488,7 +488,7 @@
               "id": {
                 "type": "string",
                 "minLength": 1,
-                "description": "the concern's id from the checker's brief"
+                "description": "the concern's id from the tech lead's brief"
               },
               "action": {
                 "type": "string",
@@ -499,7 +499,7 @@
                   "dismiss",
                   "architect"
                 ],
-                "description": "`resolve` — the checker's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason"
+                "description": "`resolve` — the tech lead's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason"
               },
               "slug": {
                 "type": "string",
@@ -518,7 +518,7 @@
               "reason"
             ]
           },
-          "description": "one entry per listed concern the checker judges; omit the rest — a listed item left out stays open for a later check or the PM"
+          "description": "one entry per listed concern the tech lead judges; omit the rest — a listed item left out stays open for a later check or the PM"
         },
         "followUpReviews": {
           "type": "array",
@@ -551,13 +551,111 @@
               "reason"
             ]
           },
-          "description": "one entry per waiting PM follow-up task the checker judged; an omitted slug triggers a reminder and counts as not run if still absent"
+          "description": "one entry per waiting PM follow-up task the tech lead judged; an omitted slug triggers a reminder and counts as not run if still absent"
         }
       },
       "required": [
         "verdict"
       ],
-      "description": "plan-checker turns only: the checker's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
+      "description": "plan check only: the tech lead's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
+    },
+    "executionReview": {
+      "type": "object",
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the task's slug"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "first",
+                  "change",
+                  "hold",
+                  "release",
+                  "add",
+                  "cancel"
+                ],
+                "description": "`first` — starts earlier; `change` — cut, done-when, type, tier or dependency; `hold` — waits for the architect; `release` — no longer on hold; `add` — a new task; `cancel` — an unstarted task nobody needs any more, closed by the kernel without a file"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "one line: the evidence and what it means for the goal; for type and tier, what the work turned out to need"
+              }
+            },
+            "required": [
+              "slug",
+              "decision",
+              "reason"
+            ]
+          },
+          "description": "one entry per delivered task file and per cancelled task; none for what stays as it is"
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the concern's id from `XR`"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "resolve",
+                  "dismiss",
+                  "architect"
+                ],
+                "description": "`task` — the delivered task in `slug` does the work and cites this id in its `concerns`; `resolve` — what landed already answers it; `dismiss` — not real, or of no use to the goal; `architect` — he decides at his next consult"
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the slug of the task that does the work; absent for every other action"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "one line: why this action answers the concern"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "reason"
+            ]
+          },
+          "description": "one entry per concern he decides; a listed one left out stays open and comes back"
+        },
+        "consult": {
+          "type": "string",
+          "enum": [
+            "none",
+            "brief",
+            "full"
+          ],
+          "description": "how much of the architect is needed once nothing else can start, an earlier call of yours included: `none`; `brief` — he settles the questions on hold and those in `ask`, nothing else; `full` — concerns put the plan itself in question"
+        },
+        "ask": {
+          "type": "string",
+          "minLength": 1,
+          "description": "with `brief` or `full`: each decision needed, the options you see with their consequences, the evidence by path, and the work that waits"
+        }
+      },
+      "required": [
+        "consult"
+      ],
+      "description": "the tech lead's review only: the reasons for the delivered task files, his decisions on concerns, and the call for the architect"
     },
     "planReview": {
       "type": "object",
@@ -629,7 +727,7 @@
               "continue",
               "leave"
             ],
-            "description": "`continue` carries the checker's kind out now; `leave` keeps the follow-up for the architect"
+            "description": "`continue` carries the tech lead's kind out now; `leave` keeps the follow-up for the architect"
           },
           "reason": {
             "type": "string",
@@ -643,7 +741,7 @@
           "reason"
         ]
       },
-      "description": "plan-check PM turns only: one entry per checker follow-up"
+      "description": "plan-check PM turns only: one entry per follow-up of the tech lead"
     },
     "planReviewMarks": {
       "type": "array",

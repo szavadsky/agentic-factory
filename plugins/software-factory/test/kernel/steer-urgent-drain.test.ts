@@ -107,7 +107,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
     }
   });
 
-  it("drains when an urgent steer arrives during a wave-end stall PM turn without running plancheck", async () => {
+  it("drains when an urgent steer arrives during a wave-end stall PM turn without running techlead", async () => {
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
     try {
       await appendPark(
@@ -146,7 +146,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
       expect((await stateOf(runtime)).tasks.beta!.status).toBe("merged");
       expect(inboxHas(runtime, "s-urg")).toBe(true);
       expect(
-        harness.calls.filter((c) => fakeTurnIdentity(c).step === "plancheck"),
+        harness.calls.filter((c) => fakeTurnIdentity(c).step === "techlead"),
       ).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);

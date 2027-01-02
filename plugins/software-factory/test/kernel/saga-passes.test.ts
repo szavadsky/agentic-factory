@@ -363,7 +363,7 @@ function registerSagaPassOrder(): void {
           goal.recordsDir,
         );
         const records = await store.listRecords();
-        // First: top-down only. Middle: checkers and reports bottom-to-top, the
+        // First: top-down only. Middle: plan checks and reports bottom-to-top, the
         // top turn, then the top's chosen subset downward. Done: no direction.
         expect(passTrace(records, 1)).toEqual([
           "top",

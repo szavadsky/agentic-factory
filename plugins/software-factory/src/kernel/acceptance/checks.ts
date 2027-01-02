@@ -5,6 +5,7 @@ import {
   architectDeliveryFindings,
   epicDeliveryFindings,
 } from "../delivery-status.js";
+import { executionReviewFindings } from "../execution-review-validation.js";
 import { frontTypeFindings } from "../front-type.js";
 import { infraIncidentFindings } from "../infra-incident-evidence.js";
 import { intentFindings } from "../intent-findings.js";
@@ -16,7 +17,7 @@ import {
   outputKindForName,
 } from "../output-kind.js";
 import type { OutputKindName } from "../output-kind-types.js";
-import { validatePlanCheck } from "../plan-check-outcome.js";
+import { validatePlanCheck } from "../tech-lead-outcome.js";
 import {
   validatePlanReturnDelivery,
   validatePlanReviewDelivery,
@@ -49,7 +50,6 @@ async function stepFindings(
         outcome,
         check.concernIds,
         check.takenSlugs,
-        check.followUpReviewSlugs,
       );
     case "plan-review":
       return validatePlanReviewDelivery(outcome);
@@ -63,6 +63,8 @@ async function stepFindings(
       return infraIncidentFindings(env.paths.goalDir, outcome);
     case "concern-dismissals":
       return concernDismissalFindings(outcome, check.concernIds);
+    case "execution-review":
+      return executionReviewFindings(env, check, outcome);
   }
 }
 

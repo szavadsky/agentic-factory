@@ -9,8 +9,8 @@ import { ARCHITECT_REASONS } from "./types.js";
 export const TASK_ORIGINS = [
   "architect-bullet",
   "pm-follow-up",
-  "checker-new",
-  "checker-rework",
+  "plan-check-new",
+  "plan-check-rework",
   "stall",
   "steer",
   "pm-derive",

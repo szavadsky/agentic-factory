@@ -108,6 +108,8 @@ export function landingFacts(sorted: readonly StepRecord[]): LandingFacts {
  * A milestone dep is satisfied when at least one member is merged, finished
  * or retired by a landed continuation and every non-cancelled member is; a
  * cancelled member with no landed continuation neither blocks it nor counts.
+ * Deferred members of a milestone are treated like cancelled members: they
+ * are skipped and neither block it nor count.
  * `ignoreMilestones` (a started task keeps its admission) treats a milestone
  * as already satisfied.
  */
@@ -117,13 +119,20 @@ function depSatisfied(
   continuations: ReadonlyMap<string, readonly string[]>,
   milestones: ReadonlyMap<string, readonly string[]>,
   ignoreMilestones: boolean,
+  deferred: ReadonlySet<string>,
 ): boolean {
   const status = statuses.get(slug);
   if (status === undefined) {
     const members = milestones.get(slug);
     if (members === undefined) return false;
     if (ignoreMilestones) return true;
-    return milestoneSatisfied(members, statuses, continuations, milestones);
+    return milestoneSatisfied(
+      members,
+      statuses,
+      continuations,
+      milestones,
+      deferred,
+    );
   }
   if (status === "merged" || status === "finished") return true;
   if (status !== "parked" && status !== "cancelled") return false;
@@ -142,21 +151,26 @@ function depSatisfied(
   return false;
 }
 
-/** A milestone is satisfied when every non-cancelled member is and at least one member is; a cancelled member counts only when satisfied. */
+/** A milestone is satisfied when every non-cancelled, non-deferred member is and at least one member is; cancelled and deferred members are skipped — they neither block it nor count, with deferred treated like cancelled. */
 function milestoneSatisfied(
   members: readonly string[],
   statuses: ReadonlyMap<string, TaskStatus>,
   continuations: ReadonlyMap<string, readonly string[]>,
   milestones: ReadonlyMap<string, readonly string[]>,
+  deferred: ReadonlySet<string>,
 ): boolean {
   let anySatisfied = false;
   for (const member of members) {
+    if (deferred.has(member)) {
+      continue;
+    }
     const satisfied = depSatisfied(
       member,
       statuses,
       continuations,
       milestones,
       false,
+      deferred,
     );
     if (satisfied) anySatisfied = true;
     else if (statuses.get(member) !== "cancelled") return false;
@@ -171,10 +185,18 @@ export function unsatisfiedDeps(
   continuations: ReadonlyMap<string, readonly string[]>,
   milestones: ReadonlyMap<string, readonly string[]> = new Map(),
   ignoreMilestones = false,
+  deferred: ReadonlySet<string> = new Set(),
 ): string[] {
   return task.deps.filter(
     (dep) =>
-      !depSatisfied(dep, statuses, continuations, milestones, ignoreMilestones),
+      !depSatisfied(
+        dep,
+        statuses,
+        continuations,
+        milestones,
+        ignoreMilestones,
+        deferred,
+      ),
   );
 }
 

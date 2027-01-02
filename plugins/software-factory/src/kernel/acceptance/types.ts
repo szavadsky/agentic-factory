@@ -18,6 +18,7 @@ import type {
   Limits,
   PlanReviewOutcome,
   ProcessConfig,
+  State,
   TaskKind,
 } from "../types.js";
 
@@ -30,8 +31,12 @@ export type AcceptanceProcess = Pick<
 /** What the step checks need of a runtime; a `KernelRuntime` is one. */
 export interface StepEnv {
   store: ArtifactStore;
-  configs: { process: AcceptanceProcess };
-  paths: Pick<GoalPaths, "goalDir" | "goalCheckout">;
+  configs: {
+    process: AcceptanceProcess & Partial<Pick<ProcessConfig, "recordsGrant">>;
+  };
+  /** The offline check knows no records root. */
+  paths: Pick<GoalPaths, "goalDir" | "goalCheckout"> &
+    Partial<Pick<GoalPaths, "recordsRoot">>;
   limits: Pick<Limits, "parkAmends">;
 }
 
@@ -54,7 +59,14 @@ export type StepCheck =
       plans: readonly string[];
       concernIds: ReadonlySet<string>;
       takenSlugs: ReadonlySet<string>;
-      followUpReviewSlugs?: ReadonlySet<string>;
+    }
+  | {
+      kind: "execution-review";
+      iteration: number;
+      queueDir: string;
+      taskTexts: Map<string, string>;
+      state: State;
+      concernIds: ReadonlySet<string>;
     }
   | { kind: "plan-review" }
   | { kind: "plan-return"; findings: PlanReviewOutcome }

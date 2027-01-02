@@ -12,18 +12,14 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
-import { openConcernLines } from "../../src/kernel/plan-check-concerns.js";
+import { openConcernLines } from "../../src/kernel/tech-lead-concerns.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   forwardConcernId,
   gateConcernIdentity,
   legacyForwardConcernId,
 } from "../../src/kernel/concern-identities.js";
-import {
-  concernTexts,
-  foldBriefFindings,
-  FOLD_VALIDITY_ASK,
-} from "../../src/kernel/pm/concern-fold.js";
+import { concernTexts } from "../../src/kernel/pm/concern-fold.js";
 import { authorConcerns } from "../../src/kernel/flow-context-history.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { builtinPrompts } from "../../src/kernel/prompts.js";
@@ -132,22 +128,6 @@ describe("fold brief texts", () => {
     expect(concernTexts([raised()], new Set(["nope"])).size).toBe(0);
   });
 
-  it("fires when a brief omits the gate text and passes when it carries text + validity ask", () => {
-    const texts = concernTexts(gateRecords(), new Set([gateKey]));
-    expect(texts.get(gateKey)).toBe("slow gate e2e is red");
-    expect(
-      foldBriefFindings("alpha", "an unrelated brief", [gateKey], texts).length,
-    ).toBeGreaterThan(0);
-    expect(
-      foldBriefFindings(
-        "alpha",
-        `slow gate e2e is red\n\n${FOLD_VALIDITY_ASK}`,
-        [gateKey],
-        texts,
-      ),
-    ).toEqual([]);
-  });
-
   it("resolves a gate concern by recorded and legacy ids, each fingerprint, and the script fallback", () => {
     const recorded = recordedConcernId({
       kind: "risk",
@@ -206,14 +186,6 @@ describe("fold brief texts", () => {
     const texts = concernTexts(records, new Set([forward, legacyForward]));
     expect(texts.get(forward)).toBe(line);
     expect(texts.get(legacyForward)).toBe(line);
-  });
-
-  it("keeps unknown keys skipped", () => {
-    const key = "concern:mystery";
-    expect(concernTexts([], new Set([key])).size).toBe(0);
-    expect(
-      foldBriefFindings("alpha", "a brief", [key], new Map<string, string>()),
-    ).toEqual([]);
   });
 });
 
@@ -402,7 +374,7 @@ describe("author concern handoff", () => {
       }),
       rec(2, {
         slug: undefined,
-        step: "plancheck",
+        step: "techlead",
         outcome: outcome({
           summary: "resolved and handed off",
           planCheck: {

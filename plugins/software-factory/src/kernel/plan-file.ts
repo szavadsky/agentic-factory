@@ -95,7 +95,7 @@ export function isPlanPath(rel: string): boolean {
 /**
  * The task bullets one plan carries, by slug. Prose mentions and nested
  * bullets (`  - done: …`) name no task, so a rule about "the bullet" reads the
- * same lines the plan-checker's slug scan does.
+ * same lines the tech-lead's slug scan does.
  */
 export function planBullets(text: string): Map<string, PlanBullet> {
   const bullets = new Map<string, PlanBullet>();

@@ -11,7 +11,7 @@ import {
   INFRA_REDISPATCH_DELAYS_MS,
   runDispatch,
 } from "../../src/kernel/dispatch.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -36,7 +36,7 @@ const ALIASES: FlowRepoOptions["aliases"] = {
   researcher: { harness: "fake", model: "fake-research" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -228,7 +228,7 @@ async function runsStewardStallPMPlanCheckBeforePart2(
   ]);
   expect(
     harness.calls.some(
-      (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+      (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
     ),
   ).toBe(true);
 

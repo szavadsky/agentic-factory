@@ -10,10 +10,10 @@ import { derive } from "../../src/kernel/derive.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { DEFAULT_INFRA_RETRY_MS } from "../../src/kernel/launch-bounds.js";
 import {
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   planChecksSinceConsult,
   runPlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
@@ -44,7 +44,7 @@ function goalWithInfraWait(seconds: number) {
 }
 
 describe("readiness timeout wait limits", () => {
-  it("retries a readiness timeout on the same leg then the next for the PM and the plan checker", async () => {
+  it("retries a readiness timeout on the same leg then the next for the PM and the tech lead", async () => {
     const aliases = {
       ...DEFAULT_ALIASES,
       pm: {
@@ -52,7 +52,7 @@ describe("readiness timeout wait limits", () => {
         model: "fake-pm",
         fallbacks: [{ model: "fake-pm-b" }],
       },
-      "plan-checker": {
+      "tech-lead": {
         harness: "fake",
         model: "fake-check",
         fallbacks: [{ model: "fake-check-b" }],
@@ -78,7 +78,7 @@ describe("readiness timeout wait limits", () => {
     );
     harness.script((req) => fakeTurnResult(req, { stop: READINESS }), {
       when: (req) =>
-        fakeTurnIdentity(req).step === PLAN_CHECK_STEP &&
+        fakeTurnIdentity(req).step === TECH_LEAD_STEP &&
         req.model.id === "fake-check",
       fallback: true,
     });
@@ -94,7 +94,7 @@ describe("readiness timeout wait limits", () => {
       },
       {
         when: (req) =>
-          fakeTurnIdentity(req).step === PLAN_CHECK_STEP &&
+          fakeTurnIdentity(req).step === TECH_LEAD_STEP &&
           req.model.id === "fake-check-b",
         fallback: true,
       },
@@ -137,22 +137,22 @@ describe("readiness timeout wait limits", () => {
     expect(check.infra).toBeUndefined();
     expect(
       harness.calls
-        .filter((call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP)
+        .filter((call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP)
         .map((call) => call.model.id),
     ).toEqual(["fake-check", "fake-check-b"]);
     const checks = (await runtime.store.listRecords()).filter(
-      (record) => record.step === PLAN_CHECK_STEP,
+      (record) => record.step === TECH_LEAD_STEP,
     );
     expect(planChecksSinceConsult(checks)).toHaveLength(0);
   });
 
-  it("waits and reruns an exhausted readiness turn on the plan checker without spending a round", async () => {
+  it("waits and reruns an exhausted readiness turn on the tech lead without spending a round", async () => {
     const { repo, goal } = setupFlowRepo({
       limits: { planCheckRounds: 2 },
     });
     const harness = new FakeHarness({ id: "fake" });
     harness.script((req) => fakeTurnResult(req, { stop: READINESS }), {
-      when: whenTurn({ step: PLAN_CHECK_STEP }),
+      when: whenTurn({ step: TECH_LEAD_STEP }),
     });
     harness.script(
       (req, ctx) => {
@@ -164,7 +164,7 @@ describe("readiness timeout wait limits", () => {
         );
         return fakeTurnResult(req);
       },
-      { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      { when: whenTurn({ step: TECH_LEAD_STEP }) },
     );
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     const sleeps: number[] = [];
@@ -190,7 +190,7 @@ describe("readiness timeout wait limits", () => {
     expect(check.verdict).toBe("progress");
     expect(sleeps).toEqual([DEFAULT_INFRA_RETRY_MS]);
     const checks = (await runtime.store.listRecords()).filter(
-      (record) => record.step === PLAN_CHECK_STEP,
+      (record) => record.step === TECH_LEAD_STEP,
     );
     expect(checks).toHaveLength(2);
     expect(checks[0]?.stop).toEqual(READINESS);

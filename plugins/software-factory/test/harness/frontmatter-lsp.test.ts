@@ -90,6 +90,8 @@ const VALID_VALUES: Record<Exclude<TaskKey, "type">, string> = {
   advisory: "false",
   fixes: '["c-0123456789"]',
   simpleUpscope: "true",
+  onHold: "which store?",
+  deferred: "the goal stands without it",
 };
 
 const INVALID_VALUES: Record<TaskKey, string> = {
@@ -116,6 +118,8 @@ const INVALID_VALUES: Record<TaskKey, string> = {
   advisory: "3",
   fixes: "nope",
   simpleUpscope: "3",
+  onHold: '""',
+  deferred: '""',
 };
 
 /** A task file whose one invalid key sits at `line`, beside every other key. */

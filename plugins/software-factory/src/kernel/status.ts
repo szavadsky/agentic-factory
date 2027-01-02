@@ -23,6 +23,7 @@ import {
   type StatusAccounting,
   statusAccounting,
 } from "./status-accounting.js";
+import { pendingCall } from "./architect-call.js";
 import { statusArchitect } from "./status-architect.js";
 import {
   countOrigins,
@@ -156,6 +157,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
   }));
   const packBytes = lastPackBytes(input.records);
   const adjudications = statusGateAdjudications(input.records);
+  const call = pendingCall(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -168,6 +170,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
         input.state.goal,
         input.state.iteration,
         taskCounts(tasks),
+        call ? `architect call pending: ${call.ask}` : undefined,
       ),
     tasks,
     distance: {

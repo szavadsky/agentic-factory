@@ -326,7 +326,7 @@ describe("CLI launch bounds end-to-end", () => {
           return fakeTurnResult(req);
         },
         {
-          when: (req) => fakeTurnIdentity(req).step === "plancheck",
+          when: (req) => fakeTurnIdentity(req).step === "techlead",
           fallback: true,
         },
       );
@@ -375,7 +375,7 @@ describe("CLI launch bounds end-to-end", () => {
       expect(res.code).toBe(3);
       expect(res.out).toContain("2 iteration(s), stop=iteration-limit");
       const checks = harness.calls.filter(
-        (call) => fakeTurnIdentity(call).step === "plancheck",
+        (call) => fakeTurnIdentity(call).step === "techlead",
       );
       expect(checks).toHaveLength(4);
       const architects = harness.calls.filter(

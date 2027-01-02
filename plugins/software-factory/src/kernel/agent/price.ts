@@ -7,7 +7,7 @@ import { launchKindOf } from "../launch-kind.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
 import { outcomeCompleted } from "../output-kind.js";
-import { isMissingFollowUpReviewFinding } from "../plan-check-outcome.js";
+import { isExecutionReviewFinding } from "../execution-review-validation.js";
 import { aliasEffortLevels, pricedRecord, pricedUsage } from "../pricing.js";
 import { finishWithInfraError } from "../record.js";
 import { refreshStatus, statusSource } from "../status.js";
@@ -101,6 +101,7 @@ function turnRecordEnd(
     state.outcome !== null &&
     state.findings.length === 0;
   const sessionDropped = state.lastResult.orphanSettled === false;
+  const advisories = [...(settled.advisories ?? []), ...state.advisories];
   return {
     ...settled,
     // The first actually dispatched leg's instruction bytes; a turn whose
@@ -122,14 +123,14 @@ function turnRecordEnd(
       : {}),
     ...(state.asks.length > 0 ? { asks: state.asks } : {}),
     ...(repairFindingsResolved ? { repairFindingsResolved: true } : {}),
-    ...(state.advisories.length > 0 ? { advisories: state.advisories } : {}),
+    ...(advisories.length > 0 ? { advisories } : {}),
     ...(launchKind ? { launchKind } : {}),
     ...(state.lastResult.transcript
       ? { transcript: state.lastResult.transcript }
       : {}),
     ...(sessionDropped ? { sessionDropped: true } : {}),
     session: sessionDropped ? undefined : (settled.session ?? state.session),
-    outcome: state.outcome ?? undefined,
+    outcome: settled.outcome ?? state.outcome ?? undefined,
   };
 }
 
@@ -137,28 +138,14 @@ export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
   const halted = isHalted(state.stop);
-  // A checker turn whose only remaining findings after reminders are omitted
-  // `followUpReviews` entries keeps its judged report so answered tasks keep
-  // their verdicts while omitted ones count as `not run`.
   const outcome = state.outcome ?? undefined;
-  const onlyMissingFollowUpReviews =
+  // Findings on a review's items drop those items when the turn settles.
+  const reviewed =
     outcomeCompleted(outcome) &&
-    outcome?.planCheck !== undefined &&
-    state.findings.length > 0 &&
-    state.findings.every(isMissingFollowUpReviewFinding);
-  if (state.findings.length > 0 && !halted) {
-    if (onlyMissingFollowUpReviews) {
-      state.advisories.push(
-        ...state.findings.map((finding) => `counted as not run: ${finding}`),
-      );
-    } else if (state.findings.length > 0 || !state.outcome) {
-      state.outcome = failedOutcome(
-        state.findings.length > 0
-          ? state.findings
-          : ["no outcome after repair"],
-      );
-    }
-  }
+    outcome?.executionReview !== undefined &&
+    state.findings.every(isExecutionReviewFinding);
+  if (state.findings.length > 0 && !halted && !reviewed)
+    state.outcome = failedOutcome(state.findings);
 
   let record: StepRecord;
   try {

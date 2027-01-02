@@ -28,7 +28,7 @@ const ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   digest: { harness: "b", model: "mb-digest" },
   reviewer: { harness: "b", model: "mb-review" },
   steward: { harness: "b", model: "mb-steward" },
-  "plan-checker": { harness: "b", model: "mb-check" },
+  "tech-lead": { harness: "b", model: "mb-check" },
   intent: { harness: "b", model: "mb-intent" },
   "plan-reviewer": { harness: "b", model: "mb-plan-review" },
   "pack-preparer": { harness: "b", model: "mb-pack-prep" },

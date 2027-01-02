@@ -76,6 +76,11 @@ export function isRecoverySealedCrash(rec: StepRecord): boolean {
   );
 }
 
+/** Whether a crash or a stop cut the turn off, so that it answered nothing. */
+export function isInterrupted(rec: StepRecord): boolean {
+  return isRecoverySealedCrash(rec) || rec.stop?.kind === "cancelled";
+}
+
 /** Whether an ended record is a real turn, not a crash launch recovery sealed. */
 export function isCountedRecord(rec: StepRecord): boolean {
   return rec.endedAt !== undefined && !isRecoverySealedCrash(rec);

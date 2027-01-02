@@ -1,1 +1,1 @@
-Wait PM concern follow-ups for plan-checker review (or `not run`) before dispatch, with `simpleUpscope` bypass for simple first upscopes.
+A PM follow-up of a concern waits for the tech lead's review before dispatch; a simple first upscope (`simpleUpscope`) starts at once.

@@ -5,7 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive as deriveState } from "../../src/kernel/derive.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import { milestoneFindings } from "../../src/kernel/task-milestones.js";
@@ -324,7 +324,7 @@ describe("a pending task's bullet edited", () => {
         );
         return fakeTurnResult(req);
       },
-      { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      { when: whenTurn({ step: TECH_LEAD_STEP }) },
     );
     harness.script(
       (req, ctx) => {

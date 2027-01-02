@@ -8,8 +8,11 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { pendingCall } from "../../src/kernel/architect-call.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { readStatus } from "../../src/kernel/status.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { generatedAliasLines } from "../helpers/run-aliases.js";
 import {
@@ -18,9 +21,11 @@ import {
   expectLaunch,
   makeGoal,
   scriptDigest,
+  storeOf,
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks, workCalls } from "./fake-defaults.js";
+import { whenTurn } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
 const PLAN =
@@ -304,3 +309,114 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart5(): 
     }
   });
 }
+
+describe("pending call at the iteration bound", () => {
+  it("names the pending call at the stop and runs it on the next launch", async () => {
+    const goal = makeGoal();
+    try {
+      writePlan(goal.goalDir, "# Plan\n\n## alpha\nDo alpha.\n");
+      const ask = "which store should alpha use?";
+      const first = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+      first.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "plan stands",
+              planCheck: {
+                verdict: "progress",
+                evidence: [],
+                followUps: [],
+                concerns: [],
+              },
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
+      );
+      first.script(
+        (req, ctx) => {
+          fs.appendFileSync(
+            path.join(goal.goalDir, "plan.md"),
+            "\n## one\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({ summary: "planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      first.script(
+        async (req, ctx) => {
+          await storeOf(goal).appendRecord(
+            {
+              iteration: 1,
+              step: TECH_LEAD_STEP,
+              round: 1,
+              actor: "agent",
+              alias: "tech-lead",
+              planCheckOrigin: "execution-review",
+            },
+            {
+              ok: true,
+              outcome: outcome({
+                summary: "reviewed",
+                executionReview: {
+                  decisions: [],
+                  concerns: [],
+                  consult: "brief",
+                  ask,
+                },
+              }),
+            },
+          );
+          ctx.writeOutcome(outcome({ summary: "nothing to file" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: first },
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+
+      expect(result.stop).toBe("iteration-limit");
+      expect(result.cause).toContain(ask);
+      const summary = fs.readFileSync(
+        path.join(goal.goalDir, "iterations/1/summary.md"),
+        "utf8",
+      );
+      expect(summary).toContain(ask);
+      const statusText = await readStatus(storeOf(goal));
+      expect(statusText).not.toBeNull();
+      const status = JSON.parse(statusText ?? "{}");
+      expect(status.stop?.cause).toContain(ask);
+
+      const second = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "ruled", decision: "done" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: second },
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      const records = await storeOf(goal).listRecords();
+      expect(pendingCall(records)).toBeUndefined();
+    } finally {
+      cleanup(goal);
+    }
+  });
+});

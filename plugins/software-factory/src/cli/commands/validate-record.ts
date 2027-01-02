@@ -25,6 +25,7 @@ import type {
   StepRecord,
 } from "../../kernel/types.js";
 import type { StartedMeta } from "./types.js";
+import { currentStep } from "../../kernel/steps.js";
 
 /**
  * The step, sequence, architect, slug, revision and iteration a record
@@ -79,7 +80,7 @@ export function startedMeta(absPath: string): StartedMeta | undefined {
     throw new Error(`${started}: iteration must be a non-negative integer`);
   }
   return {
-    step: meta.step,
+    step: currentStep(meta.step),
     seq: meta.seq,
     ...(typeof meta.architect === "string" && meta.architect
       ? { architect: meta.architect }

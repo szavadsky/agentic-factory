@@ -1,0 +1,1 @@
+`first` — starts earlier; `change` — cut, done-when, type, tier or dependency; `hold` — waits for the architect; `release` — no longer on hold; `add` — a new task; `cancel` — an unstarted task nobody needs any more, closed by the kernel without a file

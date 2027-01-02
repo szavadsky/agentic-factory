@@ -1,1 +1,1 @@
-Start with risk and uncertainty. For a consequential unknown, state the question to settle by review, research, design or experiment. Mark a deferred milestone `awaits: <spike>` without work bullets. Plan independent work in parallel.
+Start with risk and uncertainty. For a consequential unknown, state the question to settle by review, research, design or experiment. Mark a postponed milestone `awaits: <spike>` and leave its outline for later. Plan independent work in parallel.

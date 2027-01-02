@@ -8,7 +8,6 @@ import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
 import { renderContextPack } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
@@ -44,7 +43,6 @@ const pmVars = {
   plan_checks: "none",
   pack_path: "/g/iterations/1/context-pack.md",
   pm_edit_rules: "",
-  fold_validity_ask: FOLD_VALIDITY_ASK,
 };
 
 const implementerVars = {

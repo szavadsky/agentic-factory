@@ -44,6 +44,7 @@ import {
   markDismissed,
 } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
+import { isCompletedExecutionReview } from "./execution-review-records.js";
 import { followUpReviewDrops } from "./follow-up-review-verdicts.js";
 import { isCleanupUnresolved } from "./gate-predicates.js";
 import { applyReviewDismissals, reviewDismissals } from "./review-pushback.js";
@@ -81,7 +82,7 @@ function applyTesterGreen(states: Map<string, State>, rec: StepRecord): void {
   }
 }
 
-/** A merged checker's follow-up (or its base continuation) addresses the concern. */
+/** A merged tech lead's follow-up (or its base continuation) addresses the concern. */
 function applyFollowUpMerge(
   states: Map<string, State>,
   rec: StepRecord,
@@ -103,8 +104,8 @@ function applyFollowUpMerge(
 
 type ResolveRef = (ref: string) => string[];
 
-/** One checker entry as a disposition for one resolved identity. */
-function applyPlanCheckEntry(
+/** One tech lead entry as a disposition for one resolved identity. */
+function applyTechLeadEntry(
   state: State,
   rec: StepRecord,
   id: string,
@@ -138,20 +139,26 @@ function applyPlanCheckEntry(
   }
 }
 
-/** One record's checker entries as dispositions. */
-function applyPlanCheckEntries(
+/** His decisions in one record: of a plan check, or of a completed review. */
+function techLeadEntries(rec: StepRecord): readonly PlanCheckConcern[] {
+  const report = isCompletedExecutionReview(rec)
+    ? rec.outcome?.executionReview
+    : rec.outcome?.planCheck;
+  return report?.concerns ?? [];
+}
+
+/** One record's tech lead entries as dispositions. */
+function applyTechLeadEntries(
   states: Map<string, State>,
   rec: StepRecord,
   resolve: ResolveRef,
   reopenedAt: Map<string, number>,
 ): void {
-  const outcome = rec.outcome;
-  if (!outcome) return;
-  for (const entry of outcome.planCheck?.concerns ?? []) {
+  for (const entry of techLeadEntries(rec)) {
     for (const id of resolve(entry.id)) {
       const state = states.get(id);
       if (!state || state.derived.kind === "debt") continue;
-      applyPlanCheckEntry(state, rec, id, entry, reopenedAt);
+      applyTechLeadEntry(state, rec, id, entry, reopenedAt);
     }
   }
 }
@@ -193,9 +200,9 @@ function applyConcernDismissals(
 /**
  * Folds: a task citation owns its concern. Open owner: disposition `task`.
  * Landed owner: mechanical close at the landing seq (addressed). A standing
- * `dismissed` or `architect` disposition is a terminal checker judgment
+ * `dismissed` or `architect` disposition is a terminal tech lead judgment
  * (dismiss/escalate, applied before folds) and is never overwritten to
- * `task` — that would lose the checker seq/reason, block once-delivery, or
+ * `task` — that would lose the tech lead seq/reason, block once-delivery, or
  * reopen a dismissal.
  */
 function applyFolds(
@@ -300,7 +307,7 @@ function dismissDroppedTaskConcerns(
           id,
           kind: "dismissed",
           seq: drop.seq,
-          reason: `follow-up "${task.slug}" dropped by plan checker: ${drop.reason}`,
+          reason: `follow-up "${task.slug}" dropped by tech lead: ${drop.reason}`,
         },
         (fact) => fact.seq <= drop.seq,
       );
@@ -309,7 +316,7 @@ function dismissDroppedTaskConcerns(
 }
 
 /**
- * Concerns owned solely by follow-up tasks dropped by the plan checker close
+ * Concerns owned solely by follow-up tasks dropped by the tech lead close
  * as `dismissed` at the drop record's seq. If another non-cancelled,
  * non-dropped task still cites the concern, that task keeps owning it.
  */
@@ -333,8 +340,8 @@ function applyFollowUpDrops(
   }
 }
 
-/** A checker reopen after the last raise defeats a fold or a stale close. */
-function applyCheckerReopens(states: Map<string, State>): void {
+/** A tech lead reopen after the last raise defeats a fold or a stale close. */
+function applyTechLeadReopens(states: Map<string, State>): void {
   for (const state of states.values()) {
     if (
       state.reopenedSeq !== undefined &&
@@ -390,7 +397,7 @@ export function deriveConcerns(
     const visible = !opts.includeRaise || opts.includeRaise(rec);
     applyOutcomeRaises(states, rec, visible);
     applyArchitectTurn(states, rec, sorted, bySlug);
-    applyPlanCheckEntries(states, rec, resolve, reopenedAt);
+    applyTechLeadEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
     applyConcernDismissals(states, rec, resolve);
     applyReviewDismissals(
@@ -406,7 +413,7 @@ export function deriveConcerns(
   const overtakenCloses = applyHolds(states, opts.holds ?? [], resolve, sorted);
   markFollowUpDuplicates([...states.values()], tasks);
   markSecondUpscopeChain([...states.values()], tasks, resolve);
-  applyCheckerReopens(states);
+  applyTechLeadReopens(states);
 
   const concerns = new Map<string, DerivedConcern>();
   const dispositions = new Map<string, ConcernDisposition>();

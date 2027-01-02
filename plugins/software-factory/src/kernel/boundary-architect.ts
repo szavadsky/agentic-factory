@@ -3,6 +3,11 @@ import type { SessionRef } from "../harness/types.js";
 import type { StepCheck } from "./acceptance/types.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import { runAgentTurn } from "./agent.js";
+import {
+  ARCHITECT_BRIEF_PROMPT,
+  consultAsk,
+  pendingCall,
+} from "./architect-call.js";
 import { architectureReason } from "./architect-reason.js";
 import {
   ownerCanReuse,
@@ -33,6 +38,7 @@ async function architectTurn(
   turn: string,
   priorSessionDropped = false,
 ) {
+  const reason = architectureReason(context);
   return runBoundaryTurn(
     context.runtime,
     { iteration: context.iteration, step: "architect" },
@@ -40,20 +46,25 @@ async function architectTurn(
       runAgentTurn(context.runtime, {
         // Resolved per attempt: a quota death exhausts the alias; a resumed
         // session still keeps the harness that owns it.
-        target: boundaryTarget(
-          context.runtime,
-          "architect",
-          undefined,
-          session,
-        ),
+        target: {
+          ...boundaryTarget(context.runtime, "architect", undefined, session),
+          ...(reason === "consult" ? { prompt: ARCHITECT_BRIEF_PROMPT } : {}),
+        },
         cwd: context.runtime.paths.goalCheckout,
         meta: {
           iteration: context.iteration,
           step: "architect",
           round: 1,
           architect: MAIN_ARCHITECT,
-          launchReason: architectureReason(context),
-          shownConcerns: [...(context.packShownConcerns ?? [])],
+          launchReason: reason,
+          // A brief consult settles what the tech lead left to him; the rest of the
+          // pack's concerns stay open.
+          shownConcerns:
+            reason === "consult"
+              ? (pendingCall(context.records)?.concerns ?? []).map(
+                  ({ id }) => id,
+                )
+              : [...(context.packShownConcerns ?? [])],
         },
         vars: {
           turn,
@@ -78,6 +89,11 @@ async function architectTurn(
             context.runtime.prompts,
             context.tasks.length,
             context.runtime.configs.process.sagaTaskCount,
+          ),
+          consult_ask: consultAsk(
+            context.records,
+            context.tasks,
+            context.state,
           ),
         },
         expectation: KERNEL_TURN_STEPS.architect,

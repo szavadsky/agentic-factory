@@ -1,6 +1,6 @@
 import { makeCause } from "../cause.js";
 import { readHolds, scanInbox } from "../mailbox.js";
-import { isFollowUpReviewCheck } from "../plan-check-predicates.js";
+import { isPlanCheck } from "../tech-lead-predicates.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
@@ -17,15 +17,11 @@ import type {
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
 import { pmRuleFinding } from "./rules.js";
-import {
-  PLAN_CHECK_ROUTES_STEP,
-  PLAN_CHECK_STEP,
-  STALL_ROUTES_STEP,
-} from "../steps.js";
+import { PLAN_CHECK_ROUTES_STEP, STALL_ROUTES_STEP } from "../steps.js";
 
 /**
  * Amends one iteration has already spent per slug: an accepted stall route or
- * a plan-check `continue` on the checker's amend follow-up. A failed turn's
+ * a plan-check `continue` on the tech lead's amend follow-up. A failed turn's
  * routes are rolled back, so only committed decisions count.
  */
 export function amendsUsed(
@@ -36,7 +32,7 @@ export function amendsUsed(
   let kinds = new Map<string, PlanCheckFollowUp["kind"]>();
   for (const rec of [...records].sort((a, b) => a.seq - b.seq)) {
     if (!rec.endedAt || rec.iteration !== iteration) continue;
-    if (rec.step === PLAN_CHECK_STEP && !isFollowUpReviewCheck(rec)) {
+    if (isPlanCheck(rec)) {
       kinds = followUpKinds(rec);
       continue;
     }
@@ -100,7 +96,7 @@ function spendCommitted(
 }
 
 /**
- * How the checker's follow-up kind maps onto the PM's vocabulary: an
+ * How the tech lead's follow-up kind maps onto the PM's vocabulary: an
  * unmerged park still continues as a task, and a dead dep is the mechanical
  * fix a replace carries.
  */

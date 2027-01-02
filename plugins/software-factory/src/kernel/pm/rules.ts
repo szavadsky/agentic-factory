@@ -1,7 +1,7 @@
 import type { TaskFile } from "../types.js";
 import type { PmRule, PmRuleId, PmScope, PmTurnMode } from "./types.js";
 
-/** Modes whose turns decide parked or checker-followed slugs. */
+/** Modes whose turns decide parked or tech lead-followed slugs. */
 const DECISION_MODES: readonly PmTurnMode[] = [
   "stall",
   "plan-check",
@@ -13,12 +13,6 @@ const STEER_MODES: readonly PmTurnMode[] = ["steer"];
 const CONCERN_MODES: readonly PmTurnMode[] = ["concerns", "stall-concerns"];
 
 const CONCERN_ONLY_MODES: readonly PmTurnMode[] = ["concerns"];
-
-const FOLD_MODES: readonly PmTurnMode[] = [
-  "concerns",
-  "stall-concerns",
-  "plan-check",
-];
 
 const PLAN_CHECK_MODES: readonly PmTurnMode[] = ["plan-check"];
 
@@ -78,14 +72,9 @@ export const PM_RULES = [
     text: "Every concern key a task gains names a listed open concern or debt id.",
   },
   {
-    id: "fold-brief",
-    modes: FOLD_MODES,
-    text: "A folded or cited concern's brief carries the concern text with the validity ask.",
-  },
-  {
     id: "fold-only",
     modes: CONCERN_MODES,
-    text: "A fold adds only the concern or debt key and its text with the validity ask: it never re-derives the brief or changes the task's other fields.",
+    text: "A fold adds only the concern or debt id to `concerns:`; nothing else of the task changes.",
   },
   {
     id: "concern-scope",

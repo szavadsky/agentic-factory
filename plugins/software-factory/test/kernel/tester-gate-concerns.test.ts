@@ -387,7 +387,7 @@ describe("gate concern shape", () => {
         expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
 
         // The plan-check resolve is the hold's exit.
-        await runtime.store.appendRecord(scriptMeta(1, "plancheck"), {
+        await runtime.store.appendRecord(scriptMeta(1, "techlead"), {
           ok: true,
           outcome: planOutcome({
             planCheck: {

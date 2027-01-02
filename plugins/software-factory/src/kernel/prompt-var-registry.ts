@@ -17,7 +17,7 @@ const SAMPLES_BY_LEVEL = {
     gate_tiers: "dry-run gate_tiers",
     intent_edit_rules: "dry-run intent_edit_rules",
     milestone_fields:
-      "`done:`, `direction:`, `known issues:`, `options:`, `limits:`, `after:`",
+      "`serves:`, `done:`, `direction:`, `outline:`, `known issues:`, `options:`, `limits:`, `after:`",
     multirepo_note: "",
     outcome_example_path: "dry-run outcome_example_path",
     project_type: "software",
@@ -29,7 +29,7 @@ const SAMPLES_BY_LEVEL = {
     slow_prompt_path: "dry-run slow_prompt_path",
     slow_prompt_summary: "dry-run slow_prompt_summary",
     task_frontmatter:
-      "```yaml\nslug: namespaced kebab-case, matches the file name\ntitle: one line\ntype: one of the configured task types; it supplies flow, kind and schema\ndeps: [a task slug or milestone slug that must land first]\nrelatedIntentSlugs: []  # the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work\nepic: the epic that owns this task; absent means goal-level work  # optional\ntier: default, or a run-config alias  # optional\nrevision: one more than the parked revision when amending  # optional\nbase: the parked slug this continues  # optional\nmilestone: plan milestone slug  # optional\nconcerns: []  # optional; concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open\nsource: plan heading, front, steer, stall or plan-check turn\ndesign: []  # plan headings carried verbatim, optional `#Lstart-Lend`\nenvNotes: [one environment fact, flake or workaround]  # optional; infra facts, known flakes and workarounds for this task's implementer turns\nrepairTurns: outcome-repair turns for this task's turns  # optional\nturnMinutes: per-turn wall bound in minutes  # optional\nadvisory: this task's checks are advisory: recorded and shown, never blocking  # optional\nfixes: [one concern id]  # optional; tester concern ids this task fixes; their hold skips it\nsimpleUpscope: true for a simple first upscope skipping checker review  # optional\n```",
+      "```yaml\nslug: namespaced kebab-case, matches the file name\ntitle: one line\ntype: one of the configured task types; it supplies flow, kind and schema\ndeps: [a task slug or milestone slug that must land first]\nrelatedIntentSlugs: []  # the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work\nepic: the epic that owns this task; absent means goal-level work  # optional\ntier: default, or a run-config alias  # optional\nrevision: one more than the parked revision when amending  # optional\nbase: the parked slug this continues  # optional\nmilestone: plan milestone slug  # optional\nconcerns: []  # optional; concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open\nsource: plan heading, front, steer, stall or plan-check turn\ndesign: []  # plan headings carried verbatim, optional `#Lstart-Lend`\nenvNotes: [one environment fact, flake or workaround]  # optional; infra facts, known flakes and workarounds for this task's implementer turns\nrepairTurns: outcome-repair turns for this task's turns  # optional\nturnMinutes: per-turn wall bound in minutes  # optional\nadvisory: this task's checks are advisory: recorded and shown, never blocking  # optional\nfixes: [one concern id]  # optional; tester concern ids this task fixes; their hold skips it\nsimpleUpscope: true for a simple first upscope skipping tech lead review  # optional\n```",
     task_types:
       "delivery — issue when: the work changes the repo and lands through QA and review\n- development (flow: implement-review, kind: development, schema: outcome, use when: change meant to land in the repo and merge after QA and review)\n- computer-use (flow: computer-use, kind: development, schema: outcome, use when: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review)\n- noqa (flow: noqa, kind: development, schema: outcome, use when: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed)\n- trivial (flow: just-implement, kind: development, schema: outcome, use when: small fully understood change with one implement turn and no acceptance step)\n\nknowledge — issue when: the next decision needs an answer, a finding or a report rather than a merged change\n- spike (flow: spike, kind: spike, schema: outcome, use when: question only evidence answers — finished with findings and never merged)\n- fact-finder (flow: fact-find, kind: spike, schema: outcome, nogit: true, use when: document behavior or research libraries and best practices — one researcher turn, its file may live outside git)\n- poc (flow: poc, kind: spike, schema: outcome, nogit: true, use when: explore an approach without production intent — implementer and reviewer, its product may live outside git)\n- analysis (flow: analysis, kind: development, schema: outcome, nogit: true, use when: focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree)\n\nbarrier — issue when: later work must wait for an operator action such as a build promotion\n- promote (flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, use when: an operator barrier — landing this batch needs a build promotion before the work depending on it starts; the launch drains and stops so the operator promotes, then a relaunch continues)",
     threshold: "20",
@@ -43,6 +43,8 @@ const SAMPLES_BY_LEVEL = {
     class_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/class.yaml",
     code_map_path: "dry-run code_map_path",
+    consult_ask_path: "dry-run consult_ask_path",
+    concern_history_path: "dry-run concern_history_path",
     digest_out_path: "",
     digest_path: "",
     epic: "dry-run-epic",
@@ -99,8 +101,9 @@ const SAMPLES_BY_LEVEL = {
     mode: "plan",
     open_concerns_path: "dry-run open_concerns_path",
     open_concerns_summary: "dry-run open_concerns_summary",
-    follow_up_reviews_path: "dry-run follow_up_reviews_path",
-    follow_up_reviews_summary: "dry-run follow_up_reviews_summary",
+    execution_review_path: "dry-run execution_review_path",
+    execution_review_summary: "dry-run execution_review_summary",
+    queue_dir: "dry-run queue_dir",
     pass: "dry-run pass",
     plan_checks: "none",
     plan_diff_path: "dry-run plan_diff_path",
@@ -123,8 +126,6 @@ const SAMPLES_BY_LEVEL = {
     technical_findings_path: "dry-run technical_findings_path",
     technical_findings_summary: "dry-run technical_findings_summary",
     turn: "boundary",
-    fold_validity_ask_path: "dry-run fold_validity_ask_path",
-    fold_validity_ask_summary: "dry-run fold_validity_ask_summary",
     outcome_schema_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/schemas/outcome.schema.json",
     repair_path: "dry-run repair_path",
@@ -144,6 +145,8 @@ const SAMPLES_BY_LEVEL = {
     prior_concerns_summary: "dry-run prior_concerns_summary",
     prior_findings_path: "dry-run prior_findings_path",
     prior_findings_summary: "dry-run prior_findings_summary",
+    qa_report_path: "dry-run qa_report_path",
+    task_fit_path: "dry-run task_fit_path",
     task_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/tasks/dry-run.md",
     worktrees: "",

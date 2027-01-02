@@ -57,7 +57,7 @@ export const ALIASES = {
   researcher: { harness: "fake", model: "fake-research" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "plan-reviewer-b": { harness: "fake", model: "fake-plan-review-b" },
 };

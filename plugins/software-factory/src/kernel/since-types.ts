@@ -5,7 +5,7 @@ import type { Cause, Concern, TaskStatus } from "./types.js";
 /** One record reference: seq, directory name and dashboard-relative path. */
 export interface SinceRecordRef {
   seq: number;
-  /** The record directory name (`02750-i8-plancheck-r1`). */
+  /** The record directory name (`02750-i8-techlead-r1`). */
   id: string;
   /** The dashboard-relative path (`records/<id>`). */
   record: string;

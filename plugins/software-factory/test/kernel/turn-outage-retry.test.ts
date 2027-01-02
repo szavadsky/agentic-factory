@@ -1,8 +1,8 @@
 /**
- * Every checker orchestration step against a fake outage, missing report, or
+ * Every tech lead orchestration step against a fake outage, missing report, or
  * unreadable report: outages wait and rerun in wait-and-retry mode; once
  * exhausted (or when no readable report is delivered after trying the next
- * leg), the checker ends as `not run`, spends no round, causes no consult, and
+ * leg), the tech lead ends as `not run`, spends no round, causes no consult, and
  * stops nothing (also after a relaunch).
  */
 import { describe, expect, it } from "bun:test";
@@ -14,15 +14,15 @@ import {
   type FakeTurnHandler,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { planCheckRouted } from "../../src/kernel/boundary-checker.js";
+import { planCheckRouted } from "../../src/kernel/boundary-tech-lead.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   latestPlanCheck,
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   planChecksSinceConsult,
   runPlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { planCheckSummonsArchitect } from "../../src/kernel/resume.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { task } from "./helpers.js";
@@ -50,13 +50,13 @@ const DEPTH_TWO = { hierarchy: { depth: 2 } };
 
 /** Alpha's epic check: its prompt names alpha's plan alone. */
 function checksAlphaOnly(req: Parameters<FakeTurnHandler>[0]): boolean {
-  if (!whenTurn({ step: PLAN_CHECK_STEP })(req)) return false;
+  if (!whenTurn({ step: TECH_LEAD_STEP })(req)) return false;
   const prompt = promptWithFolder(req);
   const alpha = prompt.includes("epics/alpha.md");
   return alpha && !prompt.includes("epics/beta.md");
 }
 
-/** A checker turn reporting progress with no follow-ups. */
+/** A tech lead turn reporting progress with no follow-ups. */
 function checkProgresses(): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
@@ -93,14 +93,14 @@ async function epicBoundaryGoal() {
   return { repo, goal, runtime, harness };
 }
 
-describe("plan checker outage", () => {
-  it("waits, reruns the checker turn, and uses its verdict", async () => {
+describe("tech lead outage", () => {
+  it("waits, reruns the tech lead turn, and uses its verdict", async () => {
     const {
       result: turn,
       sleeps,
       records,
     } = await outageStep({
-      when: whenTurn({ step: PLAN_CHECK_STEP }),
+      when: whenTurn({ step: TECH_LEAD_STEP }),
       respond: (req, ctx) => {
         ctx.writeOutcome(
           outcome({
@@ -125,7 +125,7 @@ describe("plan checker outage", () => {
     expect(turn.infra).toBeUndefined();
     expect(sleeps.length).toBeGreaterThanOrEqual(1);
     const checks = records.filter(
-      (record) => record.step === PLAN_CHECK_STEP && record.actor === "agent",
+      (record) => record.step === TECH_LEAD_STEP && record.actor === "agent",
     );
     expectOutageAttemptsThenDone(checks);
   });
@@ -137,7 +137,7 @@ describe("plan checker outage", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       runtime.configs.run.onInfra = "stop";
       await betaPlan(runtime);
-      scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
+      scriptAuthOutages(harness, whenTurn({ step: TECH_LEAD_STEP }));
 
       const boundary = await runBoundary(runtime, {
         relaunch: false,
@@ -148,7 +148,7 @@ describe("plan checker outage", () => {
       expect(boundary.stop).toBeUndefined();
       const records = await runtime.store.listRecords();
       expect(records.some((r) => r.step === "architect")).toBe(false);
-      const checks = records.filter((r) => r.step === PLAN_CHECK_STEP);
+      const checks = records.filter((r) => r.step === TECH_LEAD_STEP);
       expect(checks).toHaveLength(1);
       expect(checks[0]?.outcome).toBeUndefined();
       expect(checks[0]?.stop?.kind).toBe("infra");
@@ -164,13 +164,13 @@ describe("plan checker outage", () => {
     }
   });
 
-  it("a drain signal during the wait ends the checker as not run without rerunning", async () => {
+  it("a drain signal during the wait ends the tech lead as not run without rerunning", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await betaPlan(runtime);
-      scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
+      scriptAuthOutages(harness, whenTurn({ step: TECH_LEAD_STEP }));
       const signals = createDrainController(() => Promise.resolve());
       runtime.signals = signals;
       const sleeps = waitingOutage(runtime);
@@ -193,7 +193,7 @@ describe("plan checker outage", () => {
       expect(boundary.stop).toBeUndefined();
       expect(sleeps).toHaveLength(1);
       const records = await runtime.store.listRecords();
-      const checks = records.filter((r) => r.step === PLAN_CHECK_STEP);
+      const checks = records.filter((r) => r.step === TECH_LEAD_STEP);
       expect(checks).toHaveLength(1);
       expect(checks[0]?.stop?.kind).toBe("infra");
       expect(checks[0]?.outcome).toBeUndefined();
@@ -205,7 +205,7 @@ describe("plan checker outage", () => {
   });
 });
 
-describe("epic checker outage", () => {
+describe("epic tech lead outage", () => {
   it.skipIf(process.platform === "win32")(
     "waits, reruns the epic check, and uses its verdict",
     async () => {
@@ -215,10 +215,10 @@ describe("epic checker outage", () => {
         scriptAuthOutages(harness, checksAlphaOnly);
         harness.script(checkProgresses(), { when: checksAlphaOnly });
         harness.script(checkProgresses(), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         harness.script(checkProgresses(), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
 
         const boundary = await runBoundary(runtime, {
@@ -228,7 +228,7 @@ describe("epic checker outage", () => {
 
         expect(boundary.decision).toBe("continue");
         expect(sleeps.length).toBeGreaterThanOrEqual(1);
-        const checks = (await stepRecords(runtime, PLAN_CHECK_STEP)).filter(
+        const checks = (await stepRecords(runtime, TECH_LEAD_STEP)).filter(
           (record) => record.architect === "alpha",
         );
         expectOutageAttemptsThenDone(checks);
@@ -239,17 +239,17 @@ describe("epic checker outage", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "an exhausted epic checker ends as not run, spends no round, and runs again after relaunch",
+    "an exhausted epic tech lead ends as not run, spends no round, and runs again after relaunch",
     async () => {
       const { repo, goal, runtime, harness } = await epicBoundaryGoal();
       try {
         runtime.configs.run.onInfra = "stop";
         scriptAuthOutages(harness, checksAlphaOnly);
         harness.script(checkProgresses(), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         harness.script(checkProgresses(), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
 
         const boundary = await runBoundary(runtime, {
@@ -268,7 +268,7 @@ describe("epic checker outage", () => {
               record.actor === "agent",
           ),
         ).toBe(false);
-        const checks = (await stepRecords(runtime, PLAN_CHECK_STEP)).filter(
+        const checks = (await stepRecords(runtime, TECH_LEAD_STEP)).filter(
           (record) => record.architect === "alpha",
         );
         expect(checks).toHaveLength(1);
@@ -280,15 +280,15 @@ describe("epic checker outage", () => {
           reason: "auth: token outage",
         });
 
-        // A relaunch resumes: the epic checker's unspent round runs again.
+        // A relaunch resumes: the epic tech lead's unspent round runs again.
         const second = new FakeHarness({ id: "fake" });
         const relaunched = await makeRuntime(repo, goal, { fake: second });
         second.script(checkProgresses(), { when: checksAlphaOnly });
         second.script(checkProgresses(), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         second.script(checkProgresses(), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         const resumed = await runBoundary(relaunched, {
           iteration: 2,
@@ -296,7 +296,7 @@ describe("epic checker outage", () => {
         });
 
         expect(resumed.decision).toBe("continue");
-        const rerun = (await stepRecords(relaunched, PLAN_CHECK_STEP)).filter(
+        const rerun = (await stepRecords(relaunched, TECH_LEAD_STEP)).filter(
           (record) => record.architect === "alpha",
         );
         expect(rerun).toHaveLength(2);
@@ -309,8 +309,8 @@ describe("epic checker outage", () => {
   );
 });
 
-describe("dispatch-side checker outage", () => {
-  it("an exhausted mid-iteration plan checker ends as not run, spends no round, and stops nothing", async () => {
+describe("dispatch-side tech lead outage", () => {
+  it("an exhausted mid-iteration tech lead ends as not run, spends no round, and stops nothing", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: ALIASES,
       limits: { planCheckRounds: 2 },
@@ -326,7 +326,7 @@ describe("dispatch-side checker outage", () => {
         "# Plan\n\n- beta — Beta.\n",
         "utf8",
       );
-      scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
+      scriptAuthOutages(harness, whenTurn({ step: TECH_LEAD_STEP }));
 
       const result = await runDispatch(runtime, { iteration: 1 });
 
@@ -334,7 +334,7 @@ describe("dispatch-side checker outage", () => {
       expect(result.planCheck).toBe("not run");
       expect(result.infraOutage).toBeUndefined();
       const records = await runtime.store.listRecords();
-      const checks = await stepRecords(runtime, PLAN_CHECK_STEP);
+      const checks = await stepRecords(runtime, TECH_LEAD_STEP);
       expect(checks).toHaveLength(1);
       expect(checks[0]?.outcome).toBeUndefined();
       expect(checks[0]?.stop).toMatchObject({ kind: "infra", cause: "auth" });
@@ -345,14 +345,14 @@ describe("dispatch-side checker outage", () => {
       const second = new FakeHarness({ id: "fake" });
       const relaunched = await makeRuntime(repo, goal, { fake: second });
       second.script(checkProgresses(), {
-        when: whenTurn({ step: PLAN_CHECK_STEP }),
+        when: whenTurn({ step: TECH_LEAD_STEP }),
       });
       const resumed = await runDispatch(relaunched, {
         iteration: 1,
       });
       expect(resumed.reason).toBe("boundary");
       expect(resumed.planCheck).toBe("progress");
-      const rerun = await stepRecords(relaunched, PLAN_CHECK_STEP);
+      const rerun = await stepRecords(relaunched, TECH_LEAD_STEP);
       expect(rerun).toHaveLength(2);
       expect(rerun[1]?.stop?.kind).toBe("done");
       expect(rerun[1]?.outcome?.planCheck?.verdict).toBe("progress");
@@ -362,10 +362,10 @@ describe("dispatch-side checker outage", () => {
   });
 });
 
-describe("checker missing and unreadable reports", () => {
+describe("tech lead missing and unreadable reports", () => {
   const TWO_LEG_ALIASES = {
     ...ALIASES,
-    "plan-checker": {
+    "tech-lead": {
       harness: "fake",
       model: "fake-check",
       fallbacks: [{ model: "fake-check-b" }],
@@ -386,14 +386,14 @@ describe("checker missing and unreadable reports", () => {
             }),
           {
             when: (req) =>
-              whenTurn({ step: PLAN_CHECK_STEP })(req) &&
+              whenTurn({ step: TECH_LEAD_STEP })(req) &&
               req.model.id === "fake-check",
             fallback: true,
           },
         );
         harness.script(checkProgresses(), {
           when: (req) =>
-            whenTurn({ step: PLAN_CHECK_STEP })(req) &&
+            whenTurn({ step: TECH_LEAD_STEP })(req) &&
             req.model.id === "fake-check-b",
           fallback: true,
         });
@@ -415,7 +415,7 @@ describe("checker missing and unreadable reports", () => {
         expect(turn.infra).toBeUndefined();
         expect(
           harness.calls
-            .filter((call) => whenTurn({ step: PLAN_CHECK_STEP })(call))
+            .filter((call) => whenTurn({ step: TECH_LEAD_STEP })(call))
             .map((call) => call.model.id),
         ).toContain("fake-check-b");
         expect(
@@ -437,7 +437,7 @@ describe("checker missing and unreadable reports", () => {
               text:
                 mode === "missing" ? "no report" : "```yaml\n: [broken\n```",
             }),
-          { when: whenTurn({ step: PLAN_CHECK_STEP }), fallback: true },
+          { when: whenTurn({ step: TECH_LEAD_STEP }), fallback: true },
         );
         const runtime = await makeRuntime(repo, goal, { fake: harness });
         await betaPlan(runtime);
@@ -451,12 +451,12 @@ describe("checker missing and unreadable reports", () => {
         expect(boundary.stop).toBeUndefined();
         expect(
           harness.calls
-            .filter((call) => whenTurn({ step: PLAN_CHECK_STEP })(call))
+            .filter((call) => whenTurn({ step: TECH_LEAD_STEP })(call))
             .map((call) => call.model.id),
         ).toContain("fake-check-b");
         const records = await runtime.store.listRecords();
         expect(records.some((r) => r.step === "architect")).toBe(false);
-        const checks = await stepRecords(runtime, PLAN_CHECK_STEP);
+        const checks = await stepRecords(runtime, TECH_LEAD_STEP);
         expect(checks).toHaveLength(1);
         expect(checks[0]?.outcome?.status).toBe("failed");
         expect(planChecksSinceConsult(records)).toHaveLength(0);

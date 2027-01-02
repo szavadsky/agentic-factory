@@ -106,6 +106,10 @@ export interface TaskState {
   orderRank?: number;
   /** The task file's milestone, copied so dep consumers resolve milestone deps from state. */
   milestone?: string;
+  /** Derived: this task is on hold, so dispatch skips it. */
+  onHold?: string;
+  /** Derived: this task is deferred, so dispatch skips it for now. */
+  deferred?: string;
   /** The task's dependency edges, copied so dispatch can order ready work. */
   deps?: readonly string[];
   /** The parked slug this task continues; its first turn carries the kept branch. */

@@ -95,26 +95,26 @@ async function withTmpCallbackPart2(
     "planReview is required on a completed plan review",
   );
 
-  // plancheck
-  const plancheckRec = "records/00005-i1-plancheck-r1";
-  writeFile(root, `${plancheckRec}/started.yaml`, STARTED("plancheck"));
+  // techlead
+  const techLeadRec = "records/00005-i1-techlead-r1";
+  writeFile(root, `${techLeadRec}/started.yaml`, STARTED("techlead"));
 
-  return { ...scope, plancheckRec };
+  return { ...scope, techLeadRec };
 }
 
 async function withTmpCallbackPart3(
   root: string,
   scope: Awaited<ReturnType<typeof withTmpCallbackPart2>>,
 ) {
-  const { plancheckRec } = scope;
-  const plancheckFile = writeFile(
+  const { techLeadRec } = scope;
+  const techLeadFile = writeFile(
     root,
-    `${plancheckRec}/outcome.yaml`,
+    `${techLeadRec}/outcome.yaml`,
     "status: done\nsummary: verified\nplanCheck:\n  verdict: progress\n  evidence: []\n  followUps: []\n",
   );
-  const plancheckRes = await runValidate(plancheckFile);
-  expect(plancheckRes.code).toBe(0);
-  expect(plancheckRes.out).toContain(": valid");
+  const techLeadRes = await runValidate(techLeadFile);
+  expect(techLeadRes.code).toBe(0);
+  expect(techLeadRes.out).toContain(": valid");
 
   // steward
   const stewardRec = "records/00006-alpha-steward-r1";

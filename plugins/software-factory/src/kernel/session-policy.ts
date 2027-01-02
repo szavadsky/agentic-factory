@@ -72,8 +72,8 @@ export function canReuseNextIteration(
   return false;
 }
 
-/** A checker may be called again within this iteration or after a consult. */
-export function canReuseChecker(
+/** A tech lead may be called again within this iteration or after a consult. */
+export function canReuseTechLead(
   process: ProcessConfig,
   launch: SessionLaunch,
 ): boolean {

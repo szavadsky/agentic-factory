@@ -6,7 +6,7 @@ import type { Concern, ConcernId, SteerRoute } from "./types.js";
 
 /**
  * One open concern the default view lists: no debt the kernel closed or the
- * plan owns, and no concern a checker or merged follow-up answered. Debt
+ * plan owns, and no concern a tech lead or merged follow-up answered. Debt
  * entries keep the id a `debtClosed` names.
  */
 export interface StatusOpenConcern {

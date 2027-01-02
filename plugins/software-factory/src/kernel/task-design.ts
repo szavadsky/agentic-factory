@@ -10,7 +10,7 @@ import path from "node:path";
 import { isENOENT } from "../core/fs.js";
 import { ARCHIVE_TASKS_REL } from "./context-archive.js";
 import { terminalFactFromRecords } from "./derive-task-facts.js";
-import { FOLD_VALIDITY_ASK } from "./pm/concern-fold.js";
+import { FOLD_HEADING, FOLD_VALIDITY_ASK } from "./pm/concern-fold.js";
 import { type PlanFile, resolvePlan } from "./plan-file.js";
 import { STATUS_REL_PATH } from "./status.js";
 import { createFolderStore } from "./store.js";
@@ -157,10 +157,7 @@ export function resolveDesign(
 type CarryDesignResult =
   { ok: true; text: string } | { ok: false; reason: string };
 
-/** Canonical PM fold section heading (`## Concern <id> (folded by the PM; …)`, also filed/follow-up forms). */
-const FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\s+\S+.*\([^)]*by the PM;/;
-
-/** Any fold-shaped heading, canonical or not. */
+/** A heading that reads like a concern section but names no id: it may be plan text. */
 const LOOSE_FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\b/;
 
 /** Headless fold marker (`Folded <id>: …`) with no folded-section heading. */
@@ -168,9 +165,9 @@ const HEADLESS_FOLD_MARKER = /^\s*Folded\s+\S+:/;
 
 /**
  * True when a dropped segment carries a fold validity ask or a headless
- * `Folded <id>:` marker. foldBriefFindings accepts this headless form, so it
- * cannot be told from stale plan text by heading; either marker makes the
- * dropped segment's ownership ambiguous.
+ * `Folded <id>:` marker. A headless `Folded <id>:` marker is accepted by
+ * the old fold form, so it cannot be told from stale plan text by heading;
+ * either marker makes the dropped segment's ownership ambiguous.
  */
 function droppedSegmentHasFold(lines: readonly string[]): boolean {
   const collapsed = lines.join("\n").replace(/\s+/g, " ").trim();
@@ -212,11 +209,6 @@ function foldTail(
   if (droppedSegmentHasFold(lines.slice(0, droppedEnd))) return { ok: false };
   if (canonical === -1) return { ok: true, tail: "" };
   return { ok: true, tail: lines.slice(canonical).join("\n").trim() };
-}
-
-/** True when some line trims to the fixed design heading. */
-export function hasDesignHeading(body: string): boolean {
-  return body.split(/\r?\n/).some((line) => line.trim() === DESIGN_HEADING);
 }
 
 /**
@@ -272,11 +264,8 @@ export function carryDesign(
       ok: false,
       reason:
         `task body has an ambiguous boundary after the design heading ` +
-        `("${DESIGN_HEADING}"): a fold-shaped heading or a validity-ask-bearing headless append (Folded <id>: …) is not separated by a canonical PM fold heading, so plan text cannot be separated from PM sections; ` +
-        `refused untouched — the PM must move PM sections above the design ` +
-        `heading, or head folded sections ` +
-        `\`## Concern <id> (folded by the PM; …)\` / ` +
-        `\`## Debt <id> (folded by the PM; …)\``,
+        `("${DESIGN_HEADING}"): a fold-shaped heading or a validity-ask-bearing headless append (Folded <id>: …) has no concern heading with an id before it, so plan text cannot be separated from it; ` +
+        `refused untouched — move such sections above the design heading, or head them \`## Concern <id>\``,
     };
   }
   const designBlock =
@@ -409,8 +398,9 @@ export async function designFileFindings(
   const plans = new Map<string, string | null>();
   const findings: string[] = [];
   for (const task of tasks) {
-    if (!task.design?.length) continue;
-    if (terminal.has(task.slug)) continue;
+    if (!task.design?.length || terminal.has(task.slug)) continue;
+    // The excerpt stands as written, whatever became of its heading since.
+    if (task.body.split(/\r?\n/).includes(DESIGN_HEADING)) continue;
     const plan = designPlanFor(goalDir, task);
     let planText = plans.get(plan.rel);
     if (planText === undefined) {

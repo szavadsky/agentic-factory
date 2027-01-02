@@ -50,7 +50,7 @@ function registerPMLadderBaselinePart4(): void {
         "utf8",
       );
       pmWriteTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
-      // Merged: the finding is history and no open work summons the checker.
+      // Merged: the finding is history and no open work summons the tech lead.
       await runtime.store.appendRecord(
         { iteration: 1, slug: "b", step: "merge", round: 1, actor: "script" },
         { ok: true },

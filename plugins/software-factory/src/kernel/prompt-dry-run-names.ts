@@ -1,13 +1,23 @@
 /** Prompt names rendered by the dry run, kernel-selected prompt names, and their launch-folder classification. */
 
 import { LAUNCH_FOLDER_TEMPLATE } from "./agent/launch-folder-ask.js";
+import { ARCHITECT_BRIEF_PROMPT } from "./architect-call.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
+import { TECH_LEAD_REVIEW_PROMPT } from "./steps.js";
 
 /** Kernel turn prompts the runtime selects by code, not by a config prompt key. */
 export const KERNEL_TURN_PROMPTS: readonly string[] = [
   "stopped-task-settler",
+  ARCHITECT_BRIEF_PROMPT,
   FRONT_TYPE_PROMPT,
+  TECH_LEAD_REVIEW_PROMPT,
 ];
+
+/** The boundary step that runs a kernel-named prompt beside its configured one. */
+export const KERNEL_PROMPT_STEPS: Readonly<Record<string, string>> = {
+  [ARCHITECT_BRIEF_PROMPT]: "architect",
+  [TECH_LEAD_REVIEW_PROMPT]: "techlead",
+};
 
 /** Message templates the kernel renders itself, by bare name. */
 export const KERNEL_MESSAGE_PROMPTS: readonly string[] = [
