@@ -8,6 +8,7 @@
  * iteration resumes dispatch without invoking the architecture flow.
  */
 import type { ConsultContext } from "./boundary-types.js";
+import { activeEpics, pendingCall } from "./architect-call.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { baseContinuations, milestoneMembers } from "./derive/shared.js";
@@ -212,6 +213,8 @@ export async function boundaryGate(
     return consult("drained epic escalation");
   if (context.steers.some((steer) => steer.urgent))
     return consult("urgent steer");
+  if (pendingCall(context.records, activeEpics(context.state)))
+    return consult("architect call pending");
   if (opts.techLeadRouted)
     return consult("the tech lead routed to the architect");
   if (!(await runtime.store.plans.exists())) return consult("no plan exists");

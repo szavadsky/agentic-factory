@@ -593,6 +593,7 @@
         "test/kernel/tech-lead-brief-decide-now.test.ts",
         "test/kernel/tech-lead-concern-chain.test.ts",
         "test/kernel/tech-lead-prompt-paths.test.ts",
+        "test/kernel/architect-call.test.ts",
         "test/kernel/cicd-boundary-drain.test.ts",
         "test/kernel/cicd-escalation.test.ts",
         "test/kernel/cicd-gating-turns.test.ts",

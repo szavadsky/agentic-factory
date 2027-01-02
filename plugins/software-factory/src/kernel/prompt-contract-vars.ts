@@ -168,6 +168,7 @@ function includeVariableMessage(
   include: IncludeContract,
   name: string,
 ): string | undefined {
+  if (PROMPT_VARS.some((entry) => entry.name === name)) return undefined;
   if (include.guarded.includes(name)) {
     return include.superset.includes(name)
       ? undefined
