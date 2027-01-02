@@ -4,13 +4,13 @@ import type { KernelTurnStep } from "./outcome-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import { qaReportSchema } from "./qa-types.js";
 import type { StepOutcome } from "./types/outcome.js";
+import { normalizeSlug, outcomeSlugSchema } from "./types/outcome-slug.js";
 import {
   baseOutcomeSchema,
-  normalizeSlug,
   type Outcome,
   outcomeRoleFields,
   outcomeSchema,
-  outcomeSlugSchema,
+  planCheckSchema,
   type TaskFile,
   type TaskTypeDefinition,
   taskOutcomeBaseSchema,
@@ -75,10 +75,11 @@ const pmOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict plan-checker outcome: base + planCheck report. */
-const planCheckerOutcomeSchema = baseOutcomeSchema
+/** Strict tech-lead outcome: base + the report of the job asked for. */
+const techLeadOutcomeSchema = baseOutcomeSchema
   .extend({
-    planCheck: outcomeRoleFields.planCheck,
+    planCheck: planCheckSchema.omit({ followUpReviews: true }).optional(),
+    executionReview: outcomeRoleFields.executionReview,
   })
   .strict();
 
@@ -110,7 +111,7 @@ export const OUTCOME_SCHEMAS = {
   qa: qaOutcomeSchema,
   architect: architectOutcomeSchema,
   pm: pmOutcomeSchema,
-  "plan-checker": planCheckerOutcomeSchema,
+  "tech-lead": techLeadOutcomeSchema,
   "plan-review": planReviewStepOutcomeSchema,
   planreturn: planReturnOutcomeSchema,
 } as const;
@@ -194,7 +195,7 @@ const KERNEL_STEP_SCHEMAS: Readonly<
   architect: architectOutcomeSchema,
   subarchitect: architectOutcomeSchema,
   pm: pmOutcomeSchema,
-  plancheck: planCheckerOutcomeSchema,
+  techlead: techLeadOutcomeSchema,
   planreview: planReviewStepOutcomeSchema,
   digest: generalOutcomeSchema,
   report: generalOutcomeSchema,

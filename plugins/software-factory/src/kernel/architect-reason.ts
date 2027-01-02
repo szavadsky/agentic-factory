@@ -3,6 +3,7 @@
  * selector and the architect record's trigger stamp share it: one reason per
  * consult, stamped on the record, counted by status and the summary.
  */
+import { isBriefCall, pendingCall } from "./architect-call.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { deriveConcerns, isConcernDismissed } from "./concern-dispositions.js";
 import type { ArchitectReason } from "./types.js";
@@ -29,8 +30,10 @@ function previousConcerns(context: ConsultContext): boolean {
 export function architectureReason(context: ConsultContext): ArchitectReason {
   if (context.opts.launchReason) return context.opts.launchReason;
   if (context.forArchitect.length > 0) return "steer";
+  const call = pendingCall(context.records);
+  if (call && isBriefCall(call, context)) return "consult";
   if (context.opts.relaunch) return "relaunch";
-  if (previousConcerns(context)) return "concerns";
+  if (call || previousConcerns(context)) return "concerns";
   // Iteration 0 is the pre-flight baseline, not a previous iteration: a goal's
   // first consult is initial even though that record already exists.
   const priorIteration = context.records.some(

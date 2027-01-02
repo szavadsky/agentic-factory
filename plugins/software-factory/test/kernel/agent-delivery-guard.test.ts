@@ -6,7 +6,6 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
-import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
@@ -70,7 +69,6 @@ const pmVars = {
   holds_dir: "/g/mailbox/holds",
   stalls: "none",
   plan_checks: "none",
-  fold_validity_ask: FOLD_VALIDITY_ASK,
 };
 
 const implementerVars = {

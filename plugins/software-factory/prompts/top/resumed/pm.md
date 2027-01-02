@@ -1,4 +1,4 @@
-Update task files and holds from the plan, steers, stalls, concerns and follow-ups. Preserve technical direction and intent.
+Update task files and holds from the plan, steers, stalls and concerns; what needs technical judgement goes to the tech lead.
 
 {% include 'pm/turn' %}
 

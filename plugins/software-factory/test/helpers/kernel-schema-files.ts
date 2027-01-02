@@ -10,7 +10,7 @@ const FILES = [
   "outcome-general.schema.json",
   "outcome-implement.schema.json",
   "outcome-packprep.schema.json",
-  "outcome-plan-checker.schema.json",
+  "outcome-tech-lead.schema.json",
   "outcome-plan-review.schema.json",
   "outcome-planreturn.schema.json",
   "outcome-pm.schema.json",

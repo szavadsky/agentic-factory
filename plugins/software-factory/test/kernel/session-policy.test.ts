@@ -6,11 +6,11 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { processOverrideSchema } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { runPlanCheck } from "../../src/kernel/plan-check.js";
+import { runPlanCheck } from "../../src/kernel/tech-lead.js";
 import type { PlanCheckOrigin } from "../../src/kernel/types.js";
 import {
   boundaryFixture,
-  scriptCleanChecker,
+  scriptCleanTechLead,
   scriptConsult,
 } from "./boundary-gate-helpers.js";
 import { rec, task } from "./helpers.js";
@@ -101,9 +101,9 @@ describe("per-agent session policy", () => {
     }
   });
 
-  it("reuses checker sessions by scope except at natural exhaustion, including repeated checks in one iteration", async () => {
+  it("reuses tech lead sessions by scope except at natural exhaustion, including repeated checks in one iteration", async () => {
     const { repo, goal } = setupFlowRepo({
-      process: { freshSessionWhen: { plancheck: [{ dagExhausted: true }] } },
+      process: { freshSessionWhen: { techlead: [{ dagExhausted: true }] } },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -145,7 +145,7 @@ describe("per-agent session policy", () => {
       });
       try {
         runtime.configs.process.freshSessionWhen = {
-          plancheck: [{ dagExhausted: true }],
+          techlead: [{ dagExhausted: true }],
         };
         const state = derive(
           await runtime.store.listTasks(),
@@ -159,13 +159,13 @@ describe("per-agent session policy", () => {
           origin: "forced",
         });
         const prior = (await runtime.store.listRecords()).find(
-          (r) => r.step === "plancheck",
+          (r) => r.step === "techlead",
         )!.session!;
         expect(prior.compacted).toBe(true);
-        scriptCleanChecker(harness);
+        scriptCleanTechLead(harness);
         scriptConsult(harness, runtime.store.goalDir);
         await runBoundary(runtime, { iteration: 2, relaunch: false });
-        const checks = harness.calls.filter(whenTurn({ step: "plancheck" }));
+        const checks = harness.calls.filter(whenTurn({ step: "techlead" }));
         expect(checks).toHaveLength(2);
         expect(checks[1]!.session?.id).toBe(ready ? prior.id : undefined);
       } finally {

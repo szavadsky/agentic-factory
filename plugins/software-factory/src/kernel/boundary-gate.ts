@@ -1,13 +1,14 @@
 /**
  * The boundary's consult gate: the expensive architect consult runs only when
  * dispatchable ready plan work cannot simply proceed. A forced consult reason,
- * a checker routing to the architect, a missing plan, no dispatchable ready
+ * a plan-check routing to the architect, a missing plan, no dispatchable ready
  * work, or remaining work blocked on the architect keeps the consult.
  * Pending work held by a steer or concern waits behind the dispatchable
  * ready queue, so ready work drains first. Otherwise the
  * iteration resumes dispatch without invoking the architecture flow.
  */
 import type { ConsultContext } from "./boundary-types.js";
+import { pendingCall } from "./architect-call.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { baseContinuations, milestoneMembers } from "./derive/shared.js";
@@ -58,9 +59,11 @@ type HeldTest = (slug: string, task: TaskState) => boolean;
  * Whether the work's dependencies can still resolve through normal dispatch:
  * landed slugs resolve, ready/running slugs resolve unless held or type-blocked,
  * pending slugs resolve when every dependency does, milestone slugs resolve
- * when every non-cancelled member resolves and at least one member resolves
- * (a cancelled member counts only if it resolves), and parked/cancelled slugs
- * resolve through a live or landed continuation.
+ * when every non-cancelled, non-deferred member resolves and at least one
+ * member resolves (a cancelled member counts only if it resolves, and a
+ * deferred member is skipped like a cancelled one: it neither counts as
+ * resolved nor blocks), deferred slugs do not resolve, and parked/cancelled
+ * slugs resolve through a live or landed continuation.
  */
 function dependencyResolver(context: ConsultContext) {
   const { runtime, state } = context;
@@ -82,6 +85,7 @@ function dependencyResolver(context: ConsultContext) {
     if (members === undefined) return false;
     let anyResolved = false;
     for (const member of members) {
+      if (state.tasks[member]?.deferred !== undefined) continue;
       const resolved = resolvesWith(member, visiting, held);
       if (resolved) anyResolved = true;
       if (state.tasks[member]?.status !== "cancelled" && !resolved)
@@ -120,6 +124,7 @@ function dependencyResolver(context: ConsultContext) {
     const task = state.tasks[slug];
     if (task === undefined) return resolvesMilestone(slug, next, held);
     if (task.status === "merged" || task.status === "finished") return true;
+    if (task.deferred !== undefined) return false;
     if (held(slug, task) || blockedByType(slug)) return false;
     if (task.status === "ready" || task.status === "running") return true;
     if (task.status === "pending") return resolvesPending(slug, next, held);
@@ -172,7 +177,9 @@ async function readyWork(context: ConsultContext) {
     task.started !== true &&
     (active.goal !== undefined || active.slugs.has(slug));
   const dependencies = dependencyResolver(context);
-  const open = Object.entries(state.tasks).filter(([, task]) => openTask(task));
+  const open = Object.entries(state.tasks).filter(
+    ([, task]) => openTask(task) && task.deferred === undefined,
+  );
   const ready = open.filter(([, task]) => task.status === "ready");
   // A ready task whose file's base raises a finding is not dispatchable
   // (dispatch would refuse it), so the gate consults instead of skipping into
@@ -200,11 +207,11 @@ export async function dagExhausted(context: ConsultContext): Promise<boolean> {
 
 /**
  * The gate's one decision over the boundary's prepared context and the
- * checker's routing signal.
+ * tech lead's routing signal.
  */
 export async function boundaryGate(
   context: ConsultContext,
-  opts: { checkerRouted: boolean },
+  opts: { techLeadRouted: boolean },
 ): Promise<GateDecision> {
   const { runtime, opts: boundaryOpts } = context;
   if (boundaryOpts.relaunch) return consult("relaunch");
@@ -212,8 +219,9 @@ export async function boundaryGate(
     return consult("drained epic escalation");
   if (context.steers.some((steer) => steer.urgent))
     return consult("urgent steer");
-  if (opts.checkerRouted)
-    return consult("the plan checker routed to the architect");
+  if (pendingCall(context.records)) return consult("architect call pending");
+  if (opts.techLeadRouted)
+    return consult("the tech lead routed to the architect");
   if (!(await runtime.store.plans.exists())) return consult("no plan exists");
   if (context.forArchitect.length > 0 || context.forEpicArchitect.size > 0)
     return consult("a pending steer awaits the architect");
@@ -227,8 +235,8 @@ export async function boundaryGate(
   const pending = open.filter(([, task]) => task.status === "pending");
   if (pending.length === 0) {
     // Eligibility is judged here: dispatchable ready work (guaranteed
-    // non-empty above) proceeds without a consult in every checker-budget
-    // state; checker-budget accounting never decides it. The next boundary
+    // non-empty above) proceeds without a consult in every plan-check budget
+    // state; plan-check budget accounting never decides it. The next boundary
     // consults genuinely once no dispatchable ready work remains.
     return skip(
       "dispatchable ready plan work remains with no pending work behind it; consult skipped, dispatch resumes",

@@ -50,6 +50,7 @@ export interface SummaryTaskFacts {
   finished: string[];
   parkedByKind: Map<StoredCauseKind, { slug: string; detail: string }[]>;
   pending: string[];
+  deferred: string[];
   parks: string[];
   cancelled: string[];
   /** Material open debt after every recorded closure: the goal's distance. */

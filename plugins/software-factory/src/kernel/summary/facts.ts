@@ -1,5 +1,6 @@
 /** Task and remark facts the head and metrics lines derive from. */
 
+import { reviewCancels } from "../execution-review-records.js";
 import { reportView } from "../report-view.js";
 import type { IterationMetrics } from "../metrics.js";
 import type { ArtifactStore, State, StepRecord } from "../types.js";
@@ -36,9 +37,18 @@ export function summaryTaskFacts(
     merged,
     finished,
     parkedByKind,
-    pending: view.groups.pending.map((task) => task.slug),
+    pending: view.groups.pending
+      .map((task) => task.slug)
+      .filter((slug) => state.tasks[slug]?.deferred === undefined),
+    deferred: Object.entries(state.tasks)
+      .filter(([, task]) => task.deferred !== undefined)
+      .map(([slug]) => slug)
+      .sort(),
     parks: view.groups.parked.map((task) => task.slug),
-    cancelled: landed("cancel"),
+    cancelled: [
+      ...landed("cancel"),
+      ...recs.flatMap(reviewCancels).map(({ slug }) => slug),
+    ],
     open: view.distance.openDebt,
   };
 }

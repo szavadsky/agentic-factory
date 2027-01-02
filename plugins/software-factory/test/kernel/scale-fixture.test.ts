@@ -16,7 +16,7 @@ const VIEW_KEYS: ScaleViewKey[] = [
   "architectPackPreparer",
   "architectPackFallback",
   "epicPack",
-  "planCheckerPrompt",
+  "techLeadPrompt",
   "pmPrompt",
   "status",
   "summary",
@@ -35,7 +35,7 @@ function recordConcernStats(records: readonly StepRecord[]) {
   let forwardLines = 0;
   let planCheckRecords = 0;
   for (const record of records) {
-    if (record.step === "plancheck") planCheckRecords++;
+    if (record.step === "techlead") planCheckRecords++;
     forwardLines += record.outcome?.forward?.length ?? 0;
     for (const concern of record.outcome?.concerns ?? []) {
       recorded++;
@@ -127,7 +127,7 @@ describe("customer-scale no-model fixture", () => {
     }
     // Both boundary prompts render through loadPrompts: no x-<name> filler
     // for launch defaults and no unrendered placeholders.
-    for (const key of ["pmPrompt", "planCheckerPrompt"] as const) {
+    for (const key of ["pmPrompt", "techLeadPrompt"] as const) {
       const view = base.texts[key];
       expect(view).not.toMatch(/\bx-[a-z][a-z0-9-]*/);
       expect(view).not.toContain("{{");
@@ -186,9 +186,7 @@ describe("customer-scale no-model fixture", () => {
       // Closed-history slugs never leak into the doubled fixture's packs.
       expect(doubled.texts.architectPackPreparer).not.toContain("scale-hist-");
       expect(doubled.texts.epicPack).not.toContain("scale-hist-");
-      expect(doubled.bytes.planCheckerPrompt).toEqual(
-        base.bytes.planCheckerPrompt,
-      );
+      expect(doubled.bytes.techLeadPrompt).toEqual(base.bytes.techLeadPrompt);
       expect(doubled.bytes.pmPrompt).toEqual(base.bytes.pmPrompt);
       expect(doubled.openWork).toEqual(base.openWork);
     } finally {
@@ -196,15 +194,15 @@ describe("customer-scale no-model fixture", () => {
     }
   });
 
-  it("PM concern turn and plan-checker prompts stay bounded as open concerns double", async () => {
+  it("PM concern turn and tech-lead prompts stay bounded as open concerns double", async () => {
     const doubled = await buildScaleFixture({ distinctConcerns: 2000 });
     try {
       expect(doubled.counts.undisposedConcerns).toBeGreaterThan(
         base.counts.undisposedConcerns,
       );
       // Both prompts list one bounded batch; neither grows with the backlog.
-      expect(doubled.bytes.planCheckerPrompt).toBeLessThanOrEqual(
-        Math.ceil(base.bytes.planCheckerPrompt * 1.1),
+      expect(doubled.bytes.techLeadPrompt).toBeLessThanOrEqual(
+        Math.ceil(base.bytes.techLeadPrompt * 1.1),
       );
       // The concern turn lists one batch; measured base 47,859 bytes at 277
       // undisposed vs doubled 48,083 at 399.

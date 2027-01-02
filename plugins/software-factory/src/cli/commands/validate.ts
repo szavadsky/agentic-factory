@@ -3,7 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readText } from "../../core/records/io.js";
-import { acceptDelivery } from "../../kernel/acceptance/delivery.js";
+import {
+  acceptDelivery,
+  acceptQueuedTask,
+} from "../../kernel/acceptance/delivery.js";
 import {
   ConfigError,
   findLaunchRoot,
@@ -36,7 +39,7 @@ import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
 } from "../../kernel/plan-review.js";
-import { PLAN_CHECK_STEP } from "../../kernel/steps.js";
+import { TECH_LEAD_STEP } from "../../kernel/steps.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
@@ -51,7 +54,7 @@ import {
   inferValidateKind,
   KNOWN_VALIDATE_KINDS,
 } from "./validate-files.js";
-import { planCheckFindings } from "./validate-plan-check.js";
+import { planCheckFindings } from "./validate-tech-lead.js";
 import { pmDecisionFindings } from "./validate-pm-decision.js";
 import {
   outcomeRecordsDir,
@@ -340,7 +343,7 @@ async function outcomeResult(
     if (step === PLAN_REVIEW_STEP) {
       delivery.push(...validatePlanReviewDelivery(outcome));
     }
-    if (step === PLAN_CHECK_STEP) {
+    if (step === TECH_LEAD_STEP) {
       delivery.push(...(await planCheckFindings(abs, outcome, proc)));
     }
     delivery.push(
@@ -386,6 +389,10 @@ export async function validateFile(
   }
   const text = await readText(abs);
   if (kind === "outcome") return await outcomeResult(abs, text, opts);
+  if (kind === "task" && opts.acceptance) {
+    const queued = await acceptQueuedTask(path.resolve(opts.acceptance), abs);
+    if (queued) return { findings: queued };
+  }
   const findings = await fileFindings({
     file: abs,
     text,

@@ -1,1 +1,1 @@
-the concern's id from the checker's brief
+the concern's id from the tech lead's brief

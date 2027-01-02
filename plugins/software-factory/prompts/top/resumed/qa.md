@@ -1,4 +1,4 @@
-Recheck the current result against `T` and the prior findings.
+Recheck the current result against `T` and the prior findings. The tests stay yours to fix.
 
 {% include 'turn/qa-acceptance' %}
 {% include 'turn/qa-output' %}

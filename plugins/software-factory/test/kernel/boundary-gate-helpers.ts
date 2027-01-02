@@ -12,7 +12,7 @@ import {
   type BoundaryResult,
   runBoundary,
 } from "../../src/kernel/boundary.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
@@ -29,7 +29,7 @@ const PLAN = `# Plan
 - beta — Beta.
 `;
 
-function cleanChecker(): FakeTurnHandler {
+function cleanTechLead(): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
       outcome({
@@ -46,9 +46,9 @@ function cleanChecker(): FakeTurnHandler {
   };
 }
 
-export function scriptCleanChecker(harness: FakeHarness): void {
-  harness.script(cleanChecker(), {
-    when: whenTurn({ step: PLAN_CHECK_STEP }),
+export function scriptCleanTechLead(harness: FakeHarness): void {
+  harness.script(cleanTechLead(), {
+    when: whenTurn({ step: TECH_LEAD_STEP }),
   });
 }
 
@@ -142,7 +142,7 @@ export async function boundaryFixture(opts: {
   }
   for (const file of opts.tasks) await writeTask(runtime, file);
   if (opts.check) opts.check(harness, runtime);
-  else scriptCleanChecker(harness);
+  else scriptCleanTechLead(harness);
   await opts.prepare?.(runtime, harness);
   return { repo, harness, runtime };
 }
@@ -155,7 +155,7 @@ export function architectCalled(harness: FakeHarness): boolean {
 
 export function planCheckCalls(fx: Fixture): number {
   return fx.harness.calls.filter(
-    (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+    (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
   ).length;
 }
 
@@ -179,7 +179,7 @@ export async function expectConsult(
   return { boundary, consulted };
 }
 
-/** One wave-end checker round that sent work back, already spent in iteration 1. */
+/** One wave-end plan-check round that sent work back, already spent in iteration 1. */
 export async function seedWaveEndSpentRound(
   runtime: KernelRuntime,
   slug = "alpha",
@@ -187,7 +187,7 @@ export async function seedWaveEndSpentRound(
   await runtime.store.appendRecord(
     {
       iteration: 1,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       round: 1,
       actor: "agent",
       planCheckOrigin: "wave-end",

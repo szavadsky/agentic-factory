@@ -375,7 +375,7 @@ describe("forwarded-by-id concern", () => {
     expect(open).toEqual([independentId]);
   });
 
-  it("leaves only F2 in the pack when the checker explicitly reopens F2 under a closed origin hold", () => {
+  it("leaves only F2 in the pack when the tech lead explicitly reopens F2 under a closed origin hold", () => {
     const reopened = [...chained, reopenedRecord(4, forwarded2Id)];
     const open = partitionConcerns(reopened, {
       holds: [{ steer: originId, closed: "stale" }],
@@ -383,7 +383,7 @@ describe("forwarded-by-id concern", () => {
     expect(open).toEqual([forwarded2Id]);
   });
 
-  it("reopens all three when the checker explicitly reopens the origin under a closed origin hold", () => {
+  it("reopens all three when the tech lead explicitly reopens the origin under a closed origin hold", () => {
     const reopened = [...chained, reopenedRecord(4, originId)];
     const open = partitionConcerns(reopened, {
       holds: [{ steer: originId, closed: "stale" }],

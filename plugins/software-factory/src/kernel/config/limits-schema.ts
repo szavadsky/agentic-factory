@@ -21,7 +21,7 @@ export const limitsSchema = z
      */
     scriptSemaphore: z.string().min(1).optional(),
     iterations: z.number().int().positive().default(1),
-    /** Plan-checker rounds one consult owns; exhausted rounds consult the architect. */
+    /** Tech lead rounds one consult owns; exhausted rounds consult the architect. */
     planCheckRounds: z.number().int().positive().default(2),
     /** PM repair turns a problematic resume may spend before a still-broken artifact stops the launch; absent uses DEFAULT_RESUME_REPAIR_TURNS. */
     resumeRepairTurns: z.number().int().positive().optional(),

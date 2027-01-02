@@ -12,6 +12,7 @@ import {
   readOptionalYamlSync,
 } from "./record-commit.js";
 import { readRecordEnd } from "./record-identity.js";
+import { currentStep } from "../steps.js";
 
 /** Where a record's new outcome is written: the declared path, else `outcome/<step>.yaml`. */
 export function outcomeRelPath(
@@ -34,15 +35,15 @@ export function outcomeFileIn(
   return fs.existsSync(legacy) ? legacy : current;
 }
 
-/**
- * Merge a record's started and ended halves. A dropped session is deleted
- * outright rather than left behind from the started half.
- */
+/** Merges a record's halves under its current step name; a dropped session is deleted outright. */
 export function mergeRecord(
   started: StepRecord,
   ended: RecordEnd & { endedAt?: string },
 ): StepRecord {
   const record: StepRecord = { ...started, ...ended };
+  const step = currentStep(record.step);
+  if (step !== record.step)
+    Object.assign(record, { step, folderStep: record.step });
   if (ended.sessionDropped === true) delete record.session;
   return record;
 }

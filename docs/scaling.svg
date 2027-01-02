@@ -146,7 +146,7 @@
   <rect x="511" y="276" width="169" height="28" rx="8" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.25"/>
   <text class="chip" x="595.5" y="294" text-anchor="middle">PM</text>
   <line x1="595.5" y1="304" x2="595.5" y2="313" stroke="#64748B" stroke-width="1.6" marker-end="url(#arr)"/>
-  <text x="595.5" y="329" text-anchor="middle" font-size="11" font-weight="600" fill="#64748B">task DAG · in waves</text>
+  <text x="595.5" y="329" text-anchor="middle" font-size="11" font-weight="600" fill="#64748B">task DAG · tech lead steers</text>
   <rect x="502" y="338" width="88" height="28" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.25"/>
   <text class="chipsm" x="546" y="356" text-anchor="middle" fill="#0F172A">task A</text>
   <rect x="601" y="338" width="88" height="28" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.25"/>
@@ -206,6 +206,7 @@
   <text class="muted" x="826.5" y="454" text-anchor="middle">hierarchy depth ≤ 2</text>
   <text class="muted" x="826.5" y="470" text-anchor="middle">bottom-up report,</text>
   <text class="muted" x="826.5" y="484" text-anchor="middle">top-down direction</text>
+  <text class="muted" x="826.5" y="502" text-anchor="middle">a PM and tech lead per epic</text>
   <line x1="733" y1="516" x2="920" y2="516" stroke="#E2E8F0" stroke-width="1"/>
   <rect x="733" y="522" width="187" height="36" rx="10" fill="#FEF3C7" stroke="#B45309" stroke-width="1.25"/>
   <text class="foot" x="826.5" y="537" text-anchor="middle" fill="#92400E">architects: top + one</text>

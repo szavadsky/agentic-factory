@@ -20,7 +20,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { admitAction } from "../../src/kernel/dispatch-admit.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
 import { type Hold, holdsDir } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { concernHoldProblem } from "../../src/kernel/pm/holds.js";
 import type {
   KernelRuntime,
@@ -37,6 +37,7 @@ import {
   RISK_TEXT,
   resolveConcern,
 } from "./concern-gating-helpers.js";
+import { reviewOutcome } from "./execution-review-helpers.js";
 import { rec, task, waveDispatchState } from "./helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
@@ -65,7 +66,7 @@ function escalationRecord(gating: boolean, text: string): StepRecord {
 function resolveRecord(seq: number, id: string): StepRecord {
   return rec(seq, {
     actor: "script",
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     outcome: outcome({
       summary: "resolved concern",
       planCheck: {
@@ -369,6 +370,18 @@ describe("gating concern holds and recorded resolution", () => {
       )?.message,
     ).toContain("closed and cannot gate development");
 
+    // The tech lead looked and left both open.
+    await runtime.store.appendRecord(
+      {
+        iteration: 1,
+        step: TECH_LEAD_STEP,
+        round: 1,
+        actor: "agent",
+        planCheckOrigin: "execution-review",
+        shownConcerns: [RISK_ID, OTHER_ID],
+      },
+      { ok: true, stop: { kind: "done" }, outcome: reviewOutcome() },
+    );
     const first = await runDispatch(runtime, { iteration: 1 });
     let records = await runtime.store.listRecords();
     let state = derive(

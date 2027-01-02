@@ -3,9 +3,11 @@
 import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import type { reduceTask } from "../derive-task.js";
+import { reviewCancels } from "../execution-review-records.js";
 import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   BUILTIN_INGESTION_IDS,
+  type Cause,
   type EpicState,
   type FlowDefinition,
   type GoalDecision,
@@ -111,7 +113,8 @@ export function reduceTasks(
     const recs = sorted.filter(
       (r) =>
         r.slug === task.slug ||
-        followUpReviewDropInRecord(r, task.slug) !== undefined,
+        followUpReviewDropInRecord(r, task.slug) !== undefined ||
+        reviewCancels(r).some(({ slug }) => slug === task.slug),
     );
     const reduction = reducer(task, recs, flowFor(task.flow, flows));
     reductions.set(task.slug, reduction);
@@ -179,6 +182,32 @@ function optionalReductionFlags(reduction: TaskReduction): Partial<TaskState> {
   };
 }
 
+function activeHold(
+  task: TaskFile,
+  reduction: TaskReduction,
+  terminal: boolean,
+): { onHold?: string; deferred?: string } {
+  if (terminal || reduction.started) return {};
+  if (task.onHold !== undefined) return { onHold: task.onHold };
+  if (task.deferred !== undefined) return { deferred: task.deferred };
+  return {};
+}
+
+function pendingCause(
+  status: TaskStatus,
+  hold: { onHold?: string; deferred?: string },
+  waiting: readonly string[],
+): Cause | undefined {
+  if (status !== "pending") return undefined;
+  if (hold.onHold !== undefined)
+    return makeCause("held", `on hold for the architect: ${hold.onHold}`);
+  if (hold.deferred !== undefined)
+    return makeCause("held", `deferred: ${hold.deferred}`);
+  if (waiting.length > 0)
+    return makeCause("held", `waiting on ${waiting.join(", ")}`);
+  return undefined;
+}
+
 function taskStateFor(
   task: TaskFile,
   reduction: TaskReduction,
@@ -186,24 +215,24 @@ function taskStateFor(
   supersededBy: string | undefined,
   waiting: readonly string[],
   orderRank: number | undefined,
+  hold: { onHold?: string; deferred?: string },
 ): TaskState {
   const terminal = reduction.terminal;
   const parkEvidence = terminal
     ? terminal.parkEvidence
     : reduction.parkEvidence;
-  const waitingCause =
-    status === "pending" && waiting.length > 0
-      ? makeCause("held", `waiting on ${waiting.join(", ")}`)
-      : undefined;
+  const pending = pendingCause(status, hold, waiting);
   return {
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
     ...(task.order !== undefined ? { order: task.order } : {}),
     ...(orderRank !== undefined ? { orderRank } : {}),
     ...(task.milestone !== undefined ? { milestone: task.milestone } : {}),
+    ...(hold.onHold !== undefined ? { onHold: hold.onHold } : {}),
+    ...(hold.deferred !== undefined ? { deferred: hold.deferred } : {}),
     deps: task.deps,
     ...(task.base !== undefined ? { base: task.base } : {}),
-    cause: terminal?.cause ?? reduction.park ?? waitingCause,
+    cause: terminal?.cause ?? reduction.park ?? pending,
     turns: reduction.turns,
     started: reduction.started,
     round: reduction.round,
@@ -240,22 +269,38 @@ export function buildTaskStates(
   const continuations = baseContinuations(tasks);
   const milestones = milestoneMembers(tasks);
   const landings = landingFacts(sorted);
+  const deferred = new Set<string>();
+  for (const task of tasks) {
+    if (
+      activeHold(
+        task,
+        reductions.get(task.slug)!,
+        statuses.get(task.slug) !== undefined,
+      ).deferred !== undefined
+    ) {
+      deferred.add(task.slug);
+    }
+  }
   for (const task of tasks) {
     const reduction = reductions.get(task.slug)!;
+    const terminal = statuses.get(task.slug) !== undefined;
+    const hold = activeHold(task, reduction, terminal);
     // A started task keeps its admission: adding a milestone member re-gates
     // only unstarted dependents.
-    const waiting =
-      statuses.get(task.slug) === undefined
-        ? unsatisfiedDeps(
-            task,
-            statuses,
-            continuations,
-            milestones,
-            reduction.started,
-          )
-        : [];
+    const waiting = terminal
+      ? []
+      : unsatisfiedDeps(
+          task,
+          statuses,
+          continuations,
+          milestones,
+          reduction.started,
+          deferred,
+        );
+    const held = hold.onHold !== undefined || hold.deferred !== undefined;
     const status: TaskStatus =
-      statuses.get(task.slug) ?? (waiting.length === 0 ? "ready" : "pending");
+      statuses.get(task.slug) ??
+      (held || waiting.length > 0 ? "pending" : "ready");
     statuses.set(task.slug, status);
     taskStates[task.slug] = taskStateFor(
       task,
@@ -264,6 +309,7 @@ export function buildTaskStates(
       supersedingContinuation(task.slug, landings, statuses, continuations),
       waiting,
       task.order === undefined ? undefined : orderRanks.get(task.order),
+      hold,
     );
     if (task.epic !== undefined) {
       const group = epics[task.epic] ?? { tasks: [], done: false };
@@ -330,7 +376,10 @@ export function closeEpics(
   for (const epic of Object.values(epics)) {
     epic.done =
       (epic.decision === undefined || epic.decision === "done") &&
-      !epic.tasks.some((slug) => openTask(taskStates[slug]));
+      !epic.tasks.some((slug) => {
+        const state = taskStates[slug];
+        return openTask(state) && state?.deferred === undefined;
+      });
   }
 }
 
@@ -346,7 +395,8 @@ export function settleGoal(
     // Done sees open epics only: a done recorded while one is open is refused,
     // so the next boundary lets the epic's architect close it. Debt is the
     // architect's to own — the kernel never drops a done over it; the summary
-    // lists what remains open.
+    // lists what remains open, a task on hold included: he has decided that
+    // the goal stands without it.
     if (decision === "done") {
       if (Object.values(epics).some((epic) => !epic.done)) continue;
       goal = "done";

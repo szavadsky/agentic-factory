@@ -484,6 +484,13 @@ export class LaunchFolderSession {
     // A folder-local outcome sits below the step directory; agents expect its parent to exist, as a record's does.
     if (this.outcomePath.startsWith(this.stepDir + path.sep))
       fs.mkdirSync(path.dirname(this.outcomePath), { recursive: true });
+    const queueDir = this.stringValue(values, "queue_dir");
+    if (
+      queueDir !== undefined &&
+      (queueDir === this.stepDir ||
+        queueDir.startsWith(this.stepDir + path.sep))
+    )
+      fs.mkdirSync(queueDir, { recursive: true });
     return rendered.instruction;
   }
 }

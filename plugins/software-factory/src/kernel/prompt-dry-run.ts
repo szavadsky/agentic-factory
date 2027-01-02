@@ -23,7 +23,10 @@ import {
   dryRunInventoryLines,
   dryRunRenderEntries,
 } from "./prompt-dry-run-inventory.js";
-import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
+import {
+  KERNEL_PROMPT_STEPS,
+  KERNEL_TURN_PROMPTS,
+} from "./prompt-dry-run-names.js";
 import { sampleVars } from "./prompt-dry-run-samples.js";
 import { addPrompt } from "./prompt-flow-names.js";
 import type { PromptRender } from "./prompt-types.js";
@@ -152,7 +155,10 @@ function boundaryPromptOutcome(
   name: string,
 ): PromptOutcome | undefined {
   for (const [id, turn] of Object.entries(process.boundary)) {
-    if (ownsPrompt(turn, name) && Object.hasOwn(KERNEL_TURN_STEPS, id)) {
+    if (
+      (ownsPrompt(turn, name) || KERNEL_PROMPT_STEPS[name] === id) &&
+      Object.hasOwn(KERNEL_TURN_STEPS, id)
+    ) {
       const contract =
         id === "architect"
           ? {
@@ -162,7 +168,7 @@ function boundaryPromptOutcome(
             }
           : kernelStepOutcomeContract(id as keyof typeof KERNEL_TURN_STEPS);
       return {
-        prompt: turn.prompt,
+        prompt: ownsPrompt(turn, name) ? turn.prompt : name,
         contract,
       };
     }

@@ -16,7 +16,7 @@ const STARTED = (step: string, architect?: string): string =>
 function newLayoutGoal(
   root: string,
   record: string,
-  step = "plancheck",
+  step = "techlead",
   architect?: string,
 ): string {
   writeFile(
@@ -46,7 +46,7 @@ function newLayoutPlanBullets(): void {
   it(
     "resolves plan bullets through a new-layout records marker",
     withTmp(async (root) => {
-      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00012-i1-techlead-r1");
       const rejected = await runValidate(
         writeFile(root, `${record}/outcome.yaml`, RETIRED),
       );
@@ -62,15 +62,25 @@ function newLayoutPlanBullets(): void {
       expect(accepted.out).toContain(": valid");
     }),
   );
+  it(
+    "reads the step of an older plancheck record under its current name",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1", "plancheck");
+      const result = await runValidate(
+        writeFile(root, `${record}/outcome.yaml`, ALPHA),
+      );
+      expect(result.code).toBe(0);
+    }),
+  );
 }
 
 function stepOutcomePath(): void {
   it(
     "validates an outcome under outcome/<step>.yaml against its record",
     withTmp(async (root) => {
-      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00012-i1-techlead-r1");
       const rejected = await runValidate(
-        writeFile(root, `${record}/outcome/plancheck.yaml`, RETIRED),
+        writeFile(root, `${record}/outcome/techlead.yaml`, RETIRED),
       );
       expect(rejected.code).toBe(1);
       expect(rejected.err).toContain(
@@ -78,7 +88,7 @@ function stepOutcomePath(): void {
       );
 
       const accepted = await runValidate(
-        writeFile(root, `${record}/outcome/plancheck.yaml`, ALPHA),
+        writeFile(root, `${record}/outcome/techlead.yaml`, ALPHA),
       );
       expect(accepted.code).toBe(0);
       expect(accepted.out).toContain(": valid");
@@ -90,7 +100,7 @@ function outcomeDirectoryKind(): void {
   it(
     "validates infra.yaml under outcome/ as an outcome",
     withTmp(async (root) => {
-      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00012-i1-techlead-r1");
 
       const outcome = await runValidate(
         writeFile(root, `${record}/outcome/infra.yaml`, ALPHA),
@@ -117,7 +127,7 @@ function newLayoutConcerns(): void {
     "resolves concerns through a new-layout records marker",
     withTmp(async (root) => {
       const concernText = "the retry window drops head names";
-      const record = newLayoutGoal(root, "00042-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00042-i1-techlead-r1");
       writeFile(
         root,
         ".records/demo/00010-i1-alpha-implement-r1/started.yaml",
@@ -160,7 +170,7 @@ function newLayoutTaskResolvedConcern(): void {
     withTmp(async (root) => {
       const concernText = "the retry window drops head names";
       const id = recordedConcernId({ kind: "risk", text: concernText });
-      const record = newLayoutGoal(root, "00042-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00042-i1-techlead-r1");
       writeFile(
         root,
         ".records/demo/00010-i1-alpha-implement-r1/started.yaml",
@@ -173,12 +183,12 @@ function newLayoutTaskResolvedConcern(): void {
       );
       writeFile(
         root,
-        ".records/demo/00015-i1-plancheck-r1/started.yaml",
-        "seq: 15\niteration: 1\nstep: plancheck\nround: 1\nactor: agent\n",
+        ".records/demo/00015-i1-techlead-r1/started.yaml",
+        "seq: 15\niteration: 1\nstep: techlead\nround: 1\nactor: agent\n",
       );
       writeFile(
         root,
-        ".records/demo/00015-i1-plancheck-r1/outcome.yaml",
+        ".records/demo/00015-i1-techlead-r1/outcome.yaml",
         `${ALPHA}  concerns:\n    - id: ${id}\n      action: follow-up\n      slug: alpha\n      reason: tracked by alpha\n`,
       );
       writeFile(
@@ -297,21 +307,21 @@ function declaredOutcomePath(): void {
   it(
     "validates an outcome at the step-declared path against its record",
     withTmp(async (root) => {
-      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00012-i1-techlead-r1");
       writeFile(
         root,
         `${record}/started.yaml`,
-        `${STARTED("plancheck")}outcomePath: verdicts/plancheck.yaml\n`,
+        `${STARTED("techlead")}outcomePath: verdicts/techlead.yaml\n`,
       );
       const rejected = await runValidate(
-        writeFile(root, `${record}/verdicts/plancheck.yaml`, RETIRED),
+        writeFile(root, `${record}/verdicts/techlead.yaml`, RETIRED),
       );
       expect(rejected.code).toBe(1);
       expect(rejected.err).toContain(
         'follow-up slug "retired" has no "- retired —" bullet in the plan',
       );
       const accepted = await runValidate(
-        writeFile(root, `${record}/verdicts/plancheck.yaml`, ALPHA),
+        writeFile(root, `${record}/verdicts/techlead.yaml`, ALPHA),
       );
       expect(accepted.code).toBe(0);
       expect(accepted.out).toContain(": valid");
@@ -323,21 +333,21 @@ function deepDeclaredOutcomePath(): void {
   it(
     "validates a deep a/b/c declared outcome against its record",
     withTmp(async (root) => {
-      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const record = newLayoutGoal(root, "00012-i1-techlead-r1");
       writeFile(
         root,
         `${record}/started.yaml`,
-        `${STARTED("plancheck")}outcomePath: a/b/c/plancheck.yaml\n`,
+        `${STARTED("techlead")}outcomePath: a/b/c/techlead.yaml\n`,
       );
       const rejected = await runValidate(
-        writeFile(root, `${record}/a/b/c/plancheck.yaml`, RETIRED),
+        writeFile(root, `${record}/a/b/c/techlead.yaml`, RETIRED),
       );
       expect(rejected.code).toBe(1);
       expect(rejected.err).toContain(
         'follow-up slug "retired" has no "- retired —" bullet in the plan',
       );
       const accepted = await runValidate(
-        writeFile(root, `${record}/a/b/c/plancheck.yaml`, ALPHA),
+        writeFile(root, `${record}/a/b/c/techlead.yaml`, ALPHA),
       );
       expect(accepted.code).toBe(0);
       expect(accepted.out).toContain(": valid");
@@ -349,8 +359,8 @@ function unmappedRecords(): void {
   it(
     "skips plan bounds when a records dir names no goal",
     withTmp(async (root) => {
-      const record = ".records/unmapped/00012-i1-plancheck-r1";
-      writeFile(root, `${record}/started.yaml`, STARTED("plancheck"));
+      const record = ".records/unmapped/00012-i1-techlead-r1";
+      writeFile(root, `${record}/started.yaml`, STARTED("techlead"));
       const skipped = await runValidate(
         writeFile(root, `${record}/outcome.yaml`, RETIRED),
       );

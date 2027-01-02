@@ -31,7 +31,7 @@ import {
 } from "./follow-ups-judged-helpers.js";
 import { rec, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
-import { writeFileTurn } from "./plan-check-helpers.js";
+import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

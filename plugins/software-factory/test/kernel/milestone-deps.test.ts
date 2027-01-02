@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import { derive } from "../../src/kernel/derive.js";
 import { milestoneMembers } from "../../src/kernel/derive/shared.js";
-import { depFixFindings } from "../../src/kernel/pm/routes/plan-check-deps.js";
+import { depFixFindings } from "../../src/kernel/pm/routes/tech-lead-deps.js";
 import { milestoneFindings } from "../../src/kernel/task-milestones.js";
 import { renderTaskFile, validateTaskGraph } from "../../src/kernel/tasks.js";
 import type {

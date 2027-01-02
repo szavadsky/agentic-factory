@@ -177,13 +177,15 @@ function offerProfile(offer?: OutcomeOffer) {
 function offeredFields(offer: OutcomeOffer) {
   const profile = offerProfile(offer);
   const gated = profile.gate;
-  const extra = new Set(offer.extraFields);
+  const extraFields = offer.extraFields ?? [];
+  const extra = new Set(extraFields);
   return {
     // Legacy parse-only field; agents never write it.
     forward: false,
     verdict: gated === "verdict" || extra.has("verdict"),
     decision: gated === "decision" || extra.has("decision"),
-    planCheck: offer.prompt === "plan-checker" || extra.has("planCheck"),
+    planCheck: offer.prompt === "tech-lead" || extra.has("planCheck"),
+    executionReview: offer.prompt === "tech-lead-review",
     decisions:
       profile.architect ||
       offer.prompt === "architect" ||

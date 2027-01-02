@@ -72,23 +72,24 @@ export interface ParkEvidence {
   commit?: string;
 }
 
-/** One rejected PM task edit and the state of its single answer / plan-checker decision. */
+/** One rejected PM task edit and the state of its single answer / tech-lead decision. */
 export interface PmItemDecision {
   slug: string;
   findings: string[];
-  status: "open" | "decided" | "checker-unavailable" | "resolved";
+  status: "open" | "decided" | "tech-lead-unavailable" | "resolved";
   pmAnswer?: string;
   verdict?: string;
   reason?: string;
 }
 
-/** Which call site ran a plan-checker turn; only `wave-end` turns that send work back count as a round. */
+/** Which call site ran a tech-lead turn; only `wave-end` turns that send work back count as a round. */
 export const PLAN_CHECK_ORIGINS = [
   "wave-end",
   "boundary",
   "forced",
   "item-reject",
   "follow-up-review",
+  "execution-review",
 ] as const;
 export type PlanCheckOrigin = (typeof PLAN_CHECK_ORIGINS)[number];
 
@@ -104,6 +105,8 @@ export interface StepRecord {
   iteration: number;
   slug?: string;
   step: string;
+  /** The retired step name this record's folder carries; in memory only, set when an old record is read. */
+  folderStep?: string;
   /** Custom architecture-flow step's prompt name, binding a step id reused across flows to the prompt it ran. */
   prompt?: string;
   round: number;
@@ -144,9 +147,9 @@ export interface StepRecord {
   launchKind?: LaunchKind;
   /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
   launchReason?: ArchitectReason;
-  /** Plan-checker turns only: which call site ran the check. Absent on legacy records. */
+  /** Tech lead turns only: which call site ran the check. Absent on legacy records. */
   planCheckOrigin?: PlanCheckOrigin;
-  /** Plan-checker turns only: waiting follow-up task slugs this turn was asked to judge. Absent on legacy records. */
+  /** Tech lead turns only: waiting follow-up task slugs this turn was asked to judge. Absent on legacy records. */
   followUpReviewSlugs?: string[];
   /** The pending-signal kind a settler turn answered; marks the record as a settler turn. */
   signalKind?: string;
@@ -280,9 +283,9 @@ export interface RecordStart {
   architect?: string;
   /** The consult reason stamped at turn start; architect records only, see `StepRecord.launchReason`. */
   launchReason?: ArchitectReason;
-  /** Plan-checker turns only: which call site ran the check. */
+  /** Tech lead turns only: which call site ran the check. */
   planCheckOrigin?: PlanCheckOrigin;
-  /** Plan-checker turns only: waiting follow-up task slugs this turn was asked to judge. */
+  /** Tech lead turns only: waiting follow-up task slugs this turn was asked to judge. */
   followUpReviewSlugs?: string[];
   alias?: string;
   model?: ModelRef;

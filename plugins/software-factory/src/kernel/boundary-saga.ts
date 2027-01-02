@@ -115,7 +115,7 @@ export async function runReportPass(
   // A steer names its epic's architect even when the epic's job is done: its
   // report is that architect's one chance to answer before the hold expires.
   const pending = new Set(context.forEpicArchitect.keys());
-  const reportEpics = passPlan.checkerEpics.filter(
+  const reportEpics = passPlan.planCheckEpics.filter(
     (row) =>
       passPlan.reportEpics.some((chosen) => chosen.epic === row.epic) ||
       pending.has(row.epic),

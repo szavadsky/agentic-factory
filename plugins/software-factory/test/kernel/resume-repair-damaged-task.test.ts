@@ -17,7 +17,7 @@ import {
   queueDigestSteer,
 } from "./resume-helpers.js";
 import {
-  checkerTurn,
+  techLeadTurn,
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
@@ -88,8 +88,8 @@ function scriptRepairSecondLaunch(
   queueTask(second, "beta-2", "beta.txt");
   queueTask(second, "gamma", "gamma.txt");
   queueTask(second, "delta", "delta.txt");
-  second.script(checkerTurn("architect"), {
-    when: whenTurn({ step: "plancheck" }),
+  second.script(techLeadTurn("architect"), {
+    when: whenTurn({ step: "techlead" }),
   });
   second.script((req, ctx) => {
     ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
@@ -120,7 +120,7 @@ async function expectRepairedResume(
     ).length,
   ).toBe(1);
   // One PM repair turn (the digest steer turn) on top of the first launch's
-  // derive PM turn. The checker runs before the architect consult even
+  // derive PM turn. The tech lead runs before the architect consult even
   // though no open work remained.
   expect(
     records.filter(
@@ -131,7 +131,7 @@ async function expectRepairedResume(
     (r) => r.step === "steer-routes" && r.iteration === 1,
   );
   expect(repair).toBeDefined();
-  expect(records.filter((r) => r.step === "plancheck")).toHaveLength(1);
+  expect(records.filter((r) => r.step === "techlead")).toHaveLength(1);
   // Dispatch continued: the repaired continuation and its dependents landed.
   expect(state.tasks["beta-2"]!.status).toBe("merged");
   expect(state.tasks.gamma!.status).toBe("merged");

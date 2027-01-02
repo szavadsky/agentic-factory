@@ -348,11 +348,11 @@ function pmSteerRouteTurns(records: readonly StepRecord[]) {
 }
 
 /**
- * Asserts a plancheck turn ran before the architect that answers the steer.
+ * Asserts a techlead turn ran before the architect that answers the steer.
  */
 function planCheckPrecedesArchitect(harness: FakeHarness): void {
   const steps = harness.calls.map((call) => fakeTurnIdentity(call).step);
-  const lastPlanCheck = steps.lastIndexOf("plancheck");
+  const lastPlanCheck = steps.lastIndexOf("techlead");
   const firstArchitect = steps.indexOf("architect");
   expect(lastPlanCheck).toBeGreaterThanOrEqual(0);
   expect(firstArchitect).toBeGreaterThanOrEqual(0);

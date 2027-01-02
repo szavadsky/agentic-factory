@@ -24,14 +24,15 @@ import {
   launchCounts,
   reviewRoundLimit,
 } from "./review.js";
+import { deriveForRuntime } from "./runtime-derive.js";
+import { taskFitText } from "./task-fit.js";
 import { milestoneLimitsText } from "./task-milestones.js";
 import { headSha, integrationHead } from "./worktree.js";
 
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
 export async function buildVars(run: StepRun): Promise<void> {
   const { runtime, task, state, step, flow, ensured } = run;
-  const tasks =
-    task.simpleUpscope === true ? await runtime.store.listTasks() : undefined;
+  const tasks = await runtime.store.listTasks();
   const vars = promptVars(
     runtime,
     task,
@@ -73,6 +74,11 @@ export async function buildVars(run: StepRun): Promise<void> {
       ),
     );
   }
+  vars.task_fit = taskFitText(
+    task,
+    tasks,
+    deriveForRuntime(runtime, tasks, run.records).tasks,
+  );
   vars.dep_findings =
     task.deps.length === 0
       ? ""
@@ -81,7 +87,7 @@ export async function buildVars(run: StepRun): Promise<void> {
           runtime.paths.repoRoot,
           run.records,
           task,
-          await runtime.store.listTasks(),
+          tasks,
           runtime.configs.process.flows,
         );
   vars.milestone_limits = await milestoneLimitsText(runtime, task);

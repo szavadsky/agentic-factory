@@ -85,7 +85,10 @@ async function validateFrontTasks(
   state: State,
 ): Promise<void> {
   const tasks = await readFrontTasks(runtime);
-  const findings = validateTaskGraph(tasks, { status: taskStatuses(state) });
+  const findings = validateTaskGraph(tasks, {
+    status: taskStatuses(state),
+    state,
+  });
   if (findings.length > 0) {
     throw new FrontError(
       `front task files are invalid: ${findings.join("; ")}`,

@@ -54,7 +54,7 @@ function registerPreFlightPart9(): void {
 function registerPreFlightPart10(): void {
   for (const [step, alias] of [
     ["packprep", "pack-preparer"],
-    ["plancheck", "plan-checker"],
+    ["techlead", "tech-lead"],
   ] as const) {
     it(`refuses the missing ${alias} alias its boundary step names`, async () => {
       const f = await preflightFixture();

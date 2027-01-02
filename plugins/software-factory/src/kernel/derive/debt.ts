@@ -93,7 +93,7 @@ function registerEntry(concern: DerivedConcern): OpenDebt {
 /**
  * Splits the register into open debt and the debt an open task owns. Debt is
  * a concern kind under the shared disposition derivation: a `debtClosed`
- * entry, a checker resolve or a merged owning task addresses it, a task
+ * entry, a tech lead resolve or a merged owning task addresses it, a task
  * citation while the task is open owns it, and a plan bullet owns it here.
  * A debt a top-level plan bullet names leaves the register; dropping the
  * bullet returns it. Only `debtClosed` (or a legacy quoted close) retires

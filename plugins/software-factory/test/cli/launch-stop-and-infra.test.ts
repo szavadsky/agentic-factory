@@ -247,7 +247,7 @@ describe("CLI stop-file scenario", () => {
           return fakeTurnResult(req);
         },
         {
-          when: (req) => fakeTurnIdentity(req).step === "plancheck",
+          when: (req) => fakeTurnIdentity(req).step === "techlead",
           fallback: true,
         },
       );
@@ -262,13 +262,13 @@ describe("CLI stop-file scenario", () => {
       expect(res.out).toContain("stop=stop-file");
       expect(planChecks).toBe(2);
       const steps = harness.calls.map((c) => fakeTurnIdentity(c).step);
-      expect(steps.filter((step) => step === "plancheck")).toHaveLength(2);
-      expect(steps.at(-1)).toBe("plancheck");
+      expect(steps.filter((step) => step === "techlead")).toHaveLength(2);
+      expect(steps.at(-1)).toBe("techlead");
       const iterationTwo = harness.calls.filter((call) =>
         fakeTurnIdentity(call).record.includes("-i2-"),
       );
       expect(iterationTwo.map((call) => fakeTurnIdentity(call).step)).toEqual([
-        "plancheck",
+        "techlead",
       ]);
     }
   });

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 672" width="960" height="672" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
   <title id="t">Role-to-harness routing</title>
-  <desc id="d">Roles bind to aliases; config maps aliases to harness legs (every harness through ACP via acpx, set apart by its harness profile); legs draw on subscription pools; the kernel routes alternates, fallbacks and escalation around an exhausted pool.</desc>
+  <desc id="d">Roles bind to aliases; config maps aliases to harness legs (every harness through ACP via acpx, set apart by its harness profile); legs draw on subscription pools; the kernel routes alternates, fallbacks and escalation around an exhausted pool. The tech lead's own alias defaults to the escalation alias.</desc>
   <style>
     .title{font-size:22px;font-weight:700;fill:#0F172A}
     .sub{font-size:13.5px;fill:#475569}
@@ -69,22 +69,22 @@
     <text x="117" y="165" text-anchor="middle" class="role" fill="#B45309">architect</text>
     <rect x="32" y="182" width="170" height="30" rx="8" fill="#FEF3C7" stroke="#B45309" stroke-width="1.5" filter="url(#sh)"/>
     <text x="117" y="202" text-anchor="middle" class="role" fill="#B45309">plan review</text>
-    <rect x="32" y="219" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="239" text-anchor="middle" class="role" fill="#0F766E">front</text>
+    <rect x="32" y="219" width="170" height="30" rx="8" fill="#FFEDD5" stroke="#C2410C" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="117" y="239" text-anchor="middle" class="role" fill="#9A3412">tech lead</text>
     <rect x="32" y="256" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
     <text x="117" y="276" text-anchor="middle" class="role" fill="#0F766E">PM</text>
     <rect x="32" y="293" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="313" text-anchor="middle" class="role" fill="#0F766E">plan checker</text>
+    <text x="117" y="313" text-anchor="middle" class="role" fill="#0F766E">implementer</text>
     <rect x="32" y="330" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="350" text-anchor="middle" class="role" fill="#0F766E">implementer</text>
+    <text x="117" y="350" text-anchor="middle" class="role" fill="#0F766E">QA</text>
     <rect x="32" y="367" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="387" text-anchor="middle" class="role" fill="#0F766E">QA</text>
+    <text x="117" y="387" text-anchor="middle" class="role" fill="#0F766E">reviewer</text>
     <rect x="32" y="404" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="424" text-anchor="middle" class="role" fill="#0F766E">reviewer</text>
+    <text x="117" y="424" text-anchor="middle" class="role" fill="#0F766E">steward</text>
     <rect x="32" y="441" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="461" text-anchor="middle" class="role" fill="#0F766E">steward</text>
-    <rect x="32" y="478" width="170" height="30" rx="8" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="117" y="498" text-anchor="middle" class="role" fill="#0F766E">infra</text>
+    <text x="117" y="461" text-anchor="middle" class="role" fill="#0F766E">infra</text>
+    <rect x="32" y="478" width="170" height="30" rx="8" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="117" y="498" text-anchor="middle" class="role" fill="#0369A1">front</text>
     <rect x="32" y="515" width="170" height="30" rx="8" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.5" filter="url(#sh)"/>
     <text x="117" y="535" text-anchor="middle" class="role" fill="#0369A1">pack preparer</text>
   </g>
@@ -93,20 +93,21 @@
   <g>
     <rect x="234" y="145" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
     <text x="318" y="179" text-anchor="middle" class="mono">frontier</text>
-    <rect x="234" y="211" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="318" y="234" text-anchor="middle" class="mono">workhorse</text>
-    <path d="M245.5,247 A4.5,4.5 0 1,0 243.2,242.9" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M243.2,239.6 L246.4,244.4 L240.9,244.1 Z" fill="#0F766E"/>
-    <text x="256" y="251" class="mb">alternate model on retry</text>
+    <rect x="234" y="213" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="318" y="237" text-anchor="middle" class="mono">escalation</text>
+    <text x="318" y="257" text-anchor="middle" class="mb">the tech lead's by default</text>
     <!-- escalation overlay between workhorse and escalation -->
-    <path d="M252,271 V311" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#ah)"/>
-    <text x="332" y="289" text-anchor="middle" class="ovl">flagged complex, or</text>
-    <text x="332" y="303" text-anchor="middle" class="ovl">after N launches</text>
-    <rect x="234" y="315" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="318" y="349" text-anchor="middle" class="mono">escalation</text>
-    <rect x="234" y="381" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
-    <text x="318" y="415" text-anchor="middle" class="mono">cheap</text>
-    <text x="330" y="458" text-anchor="middle" class="mb" font-style="italic">no model or harness name in code</text>
+    <path d="M252,327 V271" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#ah)"/>
+    <text x="332" y="295" text-anchor="middle" class="ovl">flagged complex, or</text>
+    <text x="332" y="309" text-anchor="middle" class="ovl">after N launches</text>
+    <rect x="234" y="329" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="318" y="352" text-anchor="middle" class="mono">workhorse</text>
+    <path d="M245.5,365 A4.5,4.5 0 1,0 243.2,360.9" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round"/>
+    <path d="M243.2,357.6 L246.4,362.4 L240.9,362.1 Z" fill="#0F766E"/>
+    <text x="256" y="369" class="mb">alternate model on retry</text>
+    <rect x="234" y="476" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="318" y="510" text-anchor="middle" class="mono">cheap</text>
+    <text x="318" y="420" text-anchor="middle" class="mb" font-style="italic">no model or harness name in code</text>
   </g>
 
   <!-- ============ Col 3: harness legs ============ -->
@@ -163,20 +164,21 @@
   <g stroke="#64748B" stroke-width="1.6" fill="none" marker-end="url(#ah)">
     <path d="M202,160 C214,160 222,165 234,165"/>
     <path d="M202,197 C214,197 222,188 234,188"/>
-    <path d="M202,234 C214,234 222,232 234,232"/>
-    <path d="M202,271 C214,271 222,248 234,248"/>
-    <path d="M202,345 C214,345 222,258 234,258"/>
-    <path d="M202,419 C216,419 220,264 234,264"/>
-    <path d="M202,530 C214,530 222,425 234,425"/>
+    <path d="M202,234 C214,234 222,241 234,241"/>
+    <path d="M202,271 C218,271 218,340 234,340"/>
+    <path d="M202,308 C218,308 218,350 234,350"/>
+    <path d="M202,382 C218,382 218,364 234,364"/>
+    <path d="M202,493 C214,493 222,498 234,498"/>
+    <path d="M202,530 C214,530 222,512 234,512"/>
   </g>
 
   <!-- ============ links: aliases -> legs ============ -->
   <g stroke="#64748B" stroke-width="1.6" fill="none" marker-end="url(#ah)">
     <path d="M402,170 C414,170 432,188 446,188"/>
-    <path d="M402,239 C416,239 432,288 446,288"/>
-    <path d="M402,340 C414,340 434,352 446,352"/>
-    <path d="M402,402 C414,402 434,384 446,384"/>
-    <path d="M402,418 C416,418 432,489 446,489"/>
+    <path d="M402,241 C416,241 432,288 446,288"/>
+    <path d="M402,357 C414,357 434,352 446,352"/>
+    <path d="M402,494 C424,494 424,384 446,384"/>
+    <path d="M402,512 C416,512 432,489 446,489"/>
   </g>
 
   <!-- ============ links: legs -> pools ============ -->

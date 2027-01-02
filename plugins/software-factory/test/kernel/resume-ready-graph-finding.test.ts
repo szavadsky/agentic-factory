@@ -8,7 +8,7 @@ import { taskStatuses, validateTaskGraph } from "../../src/kernel/tasks.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import { goalStore } from "./resume-helpers.js";
 import {
-  checkerTurn,
+  techLeadTurn,
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
@@ -22,7 +22,7 @@ import { outcome } from "./test-env.js";
  * digest, PM repair or plan-check turn before the first task turn.
  */
 describe("resume repair — readable graph finding", () => {
-  it("dispatches ready work before any digest, PM or checker turn", async () => {
+  it("dispatches ready work before any digest, PM or tech lead turn", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
     try {
       fs.writeFileSync(
@@ -85,8 +85,8 @@ describe("resume repair — readable graph finding", () => {
         },
         { when: whenTurn({ step: "pm" }), fallback: true },
       );
-      second.script(checkerTurn("architect"), {
-        when: whenTurn({ step: "plancheck" }),
+      second.script(techLeadTurn("architect"), {
+        when: whenTurn({ step: "techlead" }),
         fallback: true,
       });
       second.script(
@@ -113,11 +113,11 @@ describe("resume repair — readable graph finding", () => {
 
       const secondLaunch = records.filter((r) => r.seq > beforeSeq);
       // The first agent turn of the relaunch is a task turn; no digest, PM
-      // or checker turn precedes it in the resumed iteration.
+      // or tech lead turn precedes it in the resumed iteration.
       const firstAgent = secondLaunch.find((r) => r.actor === "agent");
       expect(firstAgent?.step).toBe("implement");
       const firstTaskSeq = firstAgent!.seq;
-      for (const step of ["digest", "pm", "plancheck"]) {
+      for (const step of ["digest", "pm", "techlead"]) {
         expect(
           secondLaunch.some(
             (r) =>

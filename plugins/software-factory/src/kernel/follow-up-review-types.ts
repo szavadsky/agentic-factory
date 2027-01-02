@@ -1,4 +1,4 @@
-/** Shared types for plan-checker follow-up review verdicts. */
+/** Shared types for tech-lead follow-up review verdicts. */
 
 export type FollowUpReviewAction = "keep" | "shrink" | "drop" | "not-run";
 

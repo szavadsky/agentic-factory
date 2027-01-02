@@ -170,7 +170,7 @@ describe("saga passes ordered by after", () => {
         .filter(
           (record) =>
             record.iteration === 2 &&
-            (record.step === "plancheck" ||
+            (record.step === "techlead" ||
               record.step === "subarchitect" ||
               record.step === "architect"),
         )
@@ -181,8 +181,8 @@ describe("saga passes ordered by after", () => {
             : `${record.step}:${record.architect ?? "goal"}`,
         );
       expect(trace).toEqual([
-        ...CHAIN.map((epic) => `plancheck:${epic}`),
-        "plancheck:goal",
+        ...CHAIN.map((epic) => `techlead:${epic}`),
+        "techlead:goal",
         ...CHAIN.map((epic) => `subarchitect:${epic}`),
         "top",
       ]);

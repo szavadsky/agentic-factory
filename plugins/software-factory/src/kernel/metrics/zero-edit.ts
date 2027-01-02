@@ -18,7 +18,6 @@ const REPLY_ROLES: ReadonlySet<string> = new Set([
   "digest",
   "front",
   "intent",
-  "plancheck",
   "planreview",
   "pm",
   "qa",
@@ -26,6 +25,7 @@ const REPLY_ROLES: ReadonlySet<string> = new Set([
   "reviewer",
   "steward",
   "subarchitect",
+  "techlead",
   "tester",
 ]);
 

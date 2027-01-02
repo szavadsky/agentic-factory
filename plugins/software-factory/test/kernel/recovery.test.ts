@@ -213,7 +213,7 @@ function summaryBackfillCheapCheckTest(): void {
           outcome: integrated({ summary: "b" }),
         },
       );
-      for (const dir of ["04322-i9-plancheck-r1", "04323-i9-plancheck-r1"]) {
+      for (const dir of ["04322-i9-techlead-r1", "04323-i9-techlead-r1"]) {
         fs.mkdirSync(path.join(runtime.store.recordsDir, dir), {
           recursive: true,
         });
@@ -357,7 +357,7 @@ function summaryBackfillHighSeqTest(): void {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       fs.mkdirSync(
-        path.join(runtime.store.recordsDir, "04322-i9-plancheck-r1"),
+        path.join(runtime.store.recordsDir, "04322-i9-techlead-r1"),
         { recursive: true },
       );
       for (let n = 1; n <= 9; n += 1) {

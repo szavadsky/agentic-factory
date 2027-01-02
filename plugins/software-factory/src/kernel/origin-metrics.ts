@@ -62,7 +62,7 @@ function taskOrigin(
   if (sets.bullets.has(task.slug)) return "architect-bullet";
   if (concernProvenance(task.source) !== undefined) return "pm-follow-up";
   if (planCheckProvenance(task.source) !== undefined) {
-    return task.base === undefined ? "checker-new" : "checker-rework";
+    return task.base === undefined ? "plan-check-new" : "plan-check-rework";
   }
   if (stallProvenance(task.source) !== undefined) return "stall";
   if (steerProvenance(task.source) !== undefined) return "steer";

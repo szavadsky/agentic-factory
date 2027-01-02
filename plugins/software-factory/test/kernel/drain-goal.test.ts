@@ -24,7 +24,7 @@ import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { recordedEpicDrains } from "../../src/kernel/epic-drain-roster.js";
 import type { Finding } from "../../src/kernel/findings.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
@@ -101,8 +101,8 @@ async function depthTwoGoal(process: Record<string, unknown>) {
   return { repo, runtime, harness };
 }
 
-/** A plan checker that reports the plan stands. */
-function planStandingChecker(): FakeTurnHandler {
+/** A tech lead that reports the plan stands. */
+function planStandingTechLead(): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
       outcome({
@@ -114,9 +114,9 @@ function planStandingChecker(): FakeTurnHandler {
   };
 }
 
-/** The goal checker reads every plan, so its prompt names alpha's and the goal's. */
-function goalCheckerTurn(req: Parameters<FakeTurnHandler>[0]): boolean {
-  if (!whenTurn({ step: PLAN_CHECK_STEP })(req)) return false;
+/** The goal tech lead reads every plan, so its prompt names alpha's and the goal's. */
+function goalTechLeadTurn(req: Parameters<FakeTurnHandler>[0]): boolean {
+  if (!whenTurn({ step: TECH_LEAD_STEP })(req)) return false;
   const prompt = promptWithFolder(req);
   return prompt.includes("epics/alpha.md") && prompt.includes("plan.md");
 }
@@ -145,8 +145,8 @@ async function urgentGoalSteer(
       when: whenTurn({ step: "review" }),
       fallback: true,
     });
-    ctx.harness.script(planStandingChecker(), {
-      when: whenTurn({ step: PLAN_CHECK_STEP }),
+    ctx.harness.script(planStandingTechLead(), {
+      when: whenTurn({ step: TECH_LEAD_STEP }),
       fallback: true,
     });
     return {
@@ -184,7 +184,7 @@ async function waveEndUrgentSteer(
       );
       return fakeTurnResult(req);
     },
-    { when: goalCheckerTurn },
+    { when: goalTechLeadTurn },
   );
   ctx.harness.script(
     (req, turned) => {
@@ -280,7 +280,7 @@ describe("urgent steer goal drain without the epic option", () => {
     },
   );
 
-  it("lets a running epic B task finish on an urgent steer for A, starts nothing else, runs status-only checker once, then opens the consult", async () => {
+  it("lets a running epic B task finish on an urgent steer for A, starts nothing else, runs status-only tech lead once, then opens the consult", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: DEFAULT_ALIASES,
       process: DEPTH_TWO,
@@ -312,7 +312,7 @@ describe("urgent steer goal drain without the epic option", () => {
       const callOrder: string[] = [];
       harness.script(
         (req, ctx) => {
-          callOrder.push(PLAN_CHECK_STEP);
+          callOrder.push(TECH_LEAD_STEP);
           ctx.writeOutcome(
             outcome({
               summary: "status reported once",
@@ -331,7 +331,7 @@ describe("urgent steer goal drain without the epic option", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
       harness.script(
         (req, ctx) => {
@@ -389,10 +389,10 @@ describe("urgent steer goal drain without the epic option", () => {
         relaunch: false,
       });
       expect(boundary.decision).toBe("done");
-      expect(callOrder.filter((step) => step === PLAN_CHECK_STEP)).toEqual([
-        PLAN_CHECK_STEP,
+      expect(callOrder.filter((step) => step === TECH_LEAD_STEP)).toEqual([
+        TECH_LEAD_STEP,
       ]);
-      expect(callOrder[0]).toBe(PLAN_CHECK_STEP);
+      expect(callOrder[0]).toBe(TECH_LEAD_STEP);
       expect(callOrder.indexOf("architect")).toBeGreaterThan(0);
     } finally {
       cleanupFlowRepo(repo);

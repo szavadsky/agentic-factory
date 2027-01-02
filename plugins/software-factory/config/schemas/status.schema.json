@@ -1110,12 +1110,12 @@
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
-        "checker-new": {
+        "plan-check-new": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
-        "checker-rework": {
+        "plan-check-rework": {
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
@@ -1139,8 +1139,8 @@
       "required": [
         "architect-bullet",
         "pm-follow-up",
-        "checker-new",
-        "checker-rework",
+        "plan-check-new",
+        "plan-check-rework",
         "stall",
         "steer",
         "pm-derive"
@@ -1171,6 +1171,12 @@
           "maximum": 9007199254740991
         },
         "relaunch": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
+        "consult": {
+          "default": 0,
           "type": "integer",
           "minimum": -9007199254740991,
           "maximum": 9007199254740991

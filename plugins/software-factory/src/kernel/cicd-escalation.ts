@@ -2,7 +2,7 @@
  * The kernel's CI/CD escalation writer: an incident whose repair task closed
  * unmerged enters the generic concerns funnel as one kernel record's urgent
  * concern — never an architect consult. The PM concern turn judges it (fast
- * path: its raiser is this step), the plan checker may fold it into a task,
+ * path: its raiser is this step), the tech lead may fold it into a task,
  * and only a boundary forwarder reaches the architect. One record per
  * incident: the derivation stops listing an incident once its escalation
  * record exists, and this writer re-checks the store so a stale snapshot

@@ -202,9 +202,9 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     expect(parsedFacts.advisories).toEqual([]);
   });
 
-  it("plan-checker: plan-bullet findings match between the acceptance check and factory validate", async () => {
+  it("tech-lead: plan-bullet findings match between the acceptance check and factory validate", async () => {
     const { root, runtime } = await setupAgentRuntime(
-      "factory-accept-plancheck-",
+      "factory-accept-techlead-",
     );
     const plan = "# Plan\n\n## M1\n\n- alpha — do alpha\n";
     writeFile(runtime.paths.goalDir, "plan.md", plan);
@@ -218,7 +218,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     const text =
       "status: done\nsummary: checked\nplanCheck:\n  verdict: progress\n  evidence: []\n  followUps:\n    - kind: amend\n      slug: ghost\n      reason: no bullet\n";
     const facts = await turnFacts(runtime, {
-      step: "plancheck",
+      step: "techlead",
       expectation: "any",
       checks: [check],
     });
@@ -230,7 +230,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     const kernel = await acceptanceFindings(
       runtime,
       facts,
-      parseOutcome(text, kernelStepOutcomeSchema("plancheck")),
+      parseOutcome(text, kernelStepOutcomeSchema("techlead")),
     );
     expect(kernel).toContain(
       'follow-up slug "ghost" has no "- ghost —" bullet in the plan; merged and retired slugs are history',

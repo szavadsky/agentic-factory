@@ -13,7 +13,7 @@ import {
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPlanCheckPm, runStallPm } from "../../src/kernel/pm.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import {
   PLAN_REVIEW_STEP,
   PLAN_RETURN_STEP,
@@ -238,7 +238,7 @@ export async function secondBoundary(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
   harness.script(
     (req, ctx) => {

@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 import { parseDocument } from "yaml";
 import { REDACTED_RECORDS_ROOT } from "../agent/launch-folder-records.js";
-import { sameDeps, splitDeps } from "../pm/routes/plan-check-deps.js";
+import { sameDeps, splitDeps } from "../pm/routes/tech-lead-deps.js";
 import { splitTaskFrontmatter } from "../task-frontmatter.js";
 import type { TaskTypeDefinition } from "../types.js";
 import type { TaskDigest, TaskOriginals } from "./types.js";

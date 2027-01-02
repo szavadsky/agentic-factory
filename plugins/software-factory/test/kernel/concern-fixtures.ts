@@ -10,7 +10,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
@@ -118,11 +118,11 @@ export function raisedRecord(
   });
 }
 
-/** One checker record reopening a concern, for funnel unit tests. */
+/** One tech lead record reopening a concern, for funnel unit tests. */
 export function reopenedRecord(seq: number, id: string): StepRecord {
   return rec(seq, {
     slug: undefined,
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     outcome: {
       status: "done",
       summary: "x",

@@ -13,11 +13,17 @@ recordsGrant: [digest]
 freshSessionWhen:
   codereview: [{ newIteration: true }]
   deliveryreview: [{ newIteration: true }]
-  architect: [{ newIteration: true }]
+  # A brief consult (reason `consult`) continues the compacted session.
+  architect:
+    - { newIteration: true, reason: initial }
+    - { newIteration: true, reason: concerns }
+    - { newIteration: true, reason: iteration-done }
+    - { newIteration: true, reason: steer }
+    - { newIteration: true, reason: relaunch }
   subarchitect: [{ newIteration: true }]
   planreview: [{ newIteration: true }]
   pm: [{ newIteration: true }]
-  plancheck: [{ dagExhausted: true }]
+  techlead: [{ dagExhausted: true }]
 # Software project type: the architect prompt renders the software
 # responsibilities fragment on top of the domain-neutral base.
 projectType: software
@@ -275,11 +281,12 @@ boundary:
       alias: pack-preparer,
       deliverable: "pack section list",
     }
-  plancheck:
+  # Runs on the run config's `tech-lead` alias, or on `escalation` without one.
+  techlead:
     {
-      prompt: plan-checker,
-      role: plan-checker,
-      alias: plan-checker,
+      prompt: tech-lead,
+      role: tech-lead,
+      alias: escalation,
       deliverable: "plan verdict",
     }
   pm: { prompt: pm, role: pm, alias: pm, deliverable: "task files" }
@@ -331,6 +338,12 @@ architecture:
           }
         - { id: architect, schema: architect }
         - { id: planreview, schema: plan-review }
+        - id: pm
+    # A brief consult: the tech lead's questions only, no reviews. Without this
+    # flow a call for the architect runs the full one.
+    - when: [consult]
+      steps:
+        - { id: architect, schema: architect }
         - id: pm
 # The PM stage's step list. The built-in `derive` id runs the PM ladder; any
 # other id runs one PM-role agent turn and names its prompt and alias, so a
@@ -442,6 +455,15 @@ taskTypes:
 reminders: 1
 # Past this many tasks the architect prompt reminds him to weigh a saga.
 sagaTaskCount: 20
+# The tech lead reviews the execution when the events since his last look add
+# up to `at`. Each other field is the weight of one event: a task flow that
+# merged or finished (`ended`) or did not land (`parked`), an upscope or a
+# concern passed to him (`raised`), the last open task of a milestone
+# (`milestone`), a PM turn that derived tasks from a new plan (`derived`).
+# Raise `at` for fewer looks; 0 leaves only what blocks other work or what
+# nothing else can start without.
+executionReview:
+  { at: 20, ended: 1, parked: 4, raised: 2, milestone: 5, derived: 0 }
 # The repair ask a step renders unless it names another template.
 repairPrompt: delivery-repair
 presets:

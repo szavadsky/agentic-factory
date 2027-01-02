@@ -392,7 +392,7 @@ relativeCost:
   qa: 1
   pm: 1
   steward: 1
-  plan-checker: 1
+  tech-lead: 20
   pack-preparer: 1
   assess: 0.5
   digest: 0.5

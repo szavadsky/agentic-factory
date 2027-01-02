@@ -11,7 +11,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { boundaryGate } from "../../src/kernel/boundary-gate.js";
 import { prepareBoundary } from "../../src/kernel/boundary-stage.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   architectCalled,
@@ -38,7 +38,7 @@ const EPIC_PLAN = `# Plan
 - epic \`alpha\` | architect \`subarchitect\` | plan \`epics/alpha.md\` | scope \`alpha.txt\` | opened i1 | active
 `;
 
-function scriptAmendFollowUpChecker(harness: FakeHarness, slug: string): void {
+function scriptAmendFollowUpTechLead(harness: FakeHarness, slug: string): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
@@ -60,7 +60,7 @@ function scriptAmendFollowUpChecker(harness: FakeHarness, slug: string): void {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 }
 
@@ -81,11 +81,11 @@ function scriptLeaveRoutePm(harness: FakeHarness, slug: string): void {
       );
       return fakeTurnResult(req);
     },
-    { when: checkerFollowUpPrompt },
+    { when: techLeadFollowUpPrompt },
   );
 }
 
-function checkerFollowUpPrompt(
+function techLeadFollowUpPrompt(
   req: Parameters<typeof fakeTurnResult>[0],
 ): boolean {
   return whenTurn({ step: "pm" })(req) && planCheckFollowUpAsked(req);
@@ -153,7 +153,7 @@ function registerSkipAndDispatchabilityTests(): void {
       cancelledMember.status = "cancelled";
       expect(context.state.tasks["m1-two"]?.status).toBe("ready");
       expect(context.state.tasks.beta?.status).toBe("pending");
-      const gate = await boundaryGate(context, { checkerRouted: false });
+      const gate = await boundaryGate(context, { techLeadRouted: false });
       expect(gate.consult).toBe(false);
     } finally {
       cleanupFlowRepo(fx.repo);
@@ -174,7 +174,7 @@ function registerSkipAndDispatchabilityTests(): void {
       if (running === undefined) throw new Error("gamma state missing");
       running.status = "running";
       await expect(
-        boundaryGate(context, { checkerRouted: false }),
+        boundaryGate(context, { techLeadRouted: false }),
       ).resolves.toEqual({
         consult: true,
         cause: "no dispatchable ready plan work remains",
@@ -205,7 +205,7 @@ function registerSkipAndDispatchabilityTests(): void {
       if (running === undefined) throw new Error("gamma state missing");
       running.status = "running";
       await expect(
-        boundaryGate(context, { checkerRouted: false }),
+        boundaryGate(context, { techLeadRouted: false }),
       ).resolves.toEqual({
         consult: true,
         cause: "no dispatchable ready plan work remains",
@@ -252,8 +252,8 @@ function registerSkipAndDispatchabilityTests(): void {
   });
 }
 
-function registerCheckerRoutingTests(): void {
-  it("does not take a PM turn with no plan checks for the checker follow-up", async () => {
+function registerTechLeadRoutingTests(): void {
+  it("does not take a PM turn with no plan checks for the tech lead follow-up", async () => {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
     try {
       scriptConsult(fx.harness, fx.runtime.store.goalDir, {
@@ -264,24 +264,24 @@ function registerCheckerRoutingTests(): void {
       expect(pmTurns.map(promptWithFolder)).toEqual([
         expect.stringMatching(/^- `PC` = none$/m),
       ]);
-      expect(pmTurns.map(checkerFollowUpPrompt)).toEqual([false]);
+      expect(pmTurns.map(techLeadFollowUpPrompt)).toEqual([false]);
     } finally {
       cleanupFlowRepo(fx.repo);
     }
   });
 
-  it("consults when the checker's PM exhausts on productive ready and pending work", async () => {
+  it("consults when the tech lead's PM exhausts on productive ready and pending work", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
       planCheckRounds: 1,
       check: (harness) => {
-        scriptAmendFollowUpChecker(harness, "alpha");
+        scriptAmendFollowUpTechLead(harness, "alpha");
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(outcome({ summary: "no routes to offer" }));
             return fakeTurnResult(req);
           },
-          { when: checkerFollowUpPrompt, fallback: true },
+          { when: techLeadFollowUpPrompt, fallback: true },
         );
       },
     });
@@ -298,7 +298,7 @@ function registerCheckerRoutingTests(): void {
       expect(architectCalled(fx.harness)).toBe(true);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(1);
     } finally {
@@ -315,7 +315,7 @@ function registerCheckerRoutingTests(): void {
       ],
       planCheckRounds: 1,
       check: (harness) => {
-        scriptAmendFollowUpChecker(harness, "alpha");
+        scriptAmendFollowUpTechLead(harness, "alpha");
         scriptLeaveRoutePm(harness, "alpha");
       },
       prepare: async (runtime) => {
@@ -353,7 +353,7 @@ function registerCheckerRoutingTests(): void {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       const second = await runBoundary(fx.runtime, { relaunch: false });
@@ -362,7 +362,7 @@ function registerCheckerRoutingTests(): void {
       expect(architectCalled(fx.harness)).toBe(true);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(2);
     } finally {
@@ -376,7 +376,7 @@ function registerCheckerRoutingTests(): void {
       planCheckRounds: 1,
       prepare: async (runtime) => {
         await runtime.store.appendRecord(
-          { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+          { iteration: 1, step: TECH_LEAD_STEP, round: 1, actor: "agent" },
           {
             ok: true,
             outcome: outcome({
@@ -405,7 +405,7 @@ function registerCheckerRoutingTests(): void {
       expect(architectCalled(fx.harness)).toBe(true);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(0);
     } finally {
@@ -419,7 +419,7 @@ function registerCheckerRoutingTests(): void {
       planCheckRounds: 1,
       prepare: async (runtime) => {
         await runtime.store.appendRecord(
-          { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+          { iteration: 1, step: TECH_LEAD_STEP, round: 1, actor: "agent" },
           {
             ok: true,
             outcome: outcome({
@@ -463,7 +463,7 @@ function registerCheckerRoutingTests(): void {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       const boundary = await runBoundary(fx.runtime, { relaunch: false });
@@ -472,7 +472,7 @@ function registerCheckerRoutingTests(): void {
       expect(architectCalled(fx.harness)).toBe(true);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(1);
     } finally {
@@ -483,5 +483,5 @@ function registerCheckerRoutingTests(): void {
 
 describe("boundary consult gate branch coverage", () => {
   registerSkipAndDispatchabilityTests();
-  registerCheckerRoutingTests();
+  registerTechLeadRoutingTests();
 });

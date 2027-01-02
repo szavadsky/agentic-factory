@@ -22,10 +22,10 @@ import { outcome } from "./test-env.js";
 const BASE_PLAN = "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n";
 
 describe("PM item decisions for a decided missing required bullet", () => {
-  it("re-sends a checker-decided missing bullet to the checker when the next derive turn writes no task file", async () => {
+  it("re-sends a tech-lead-decided missing bullet to the tech lead when the next derive turn writes no task file", async () => {
     const { root, runtime, fake, planPath } = await pmLadderSetup([]);
     try {
-      runtime.configs.run.aliases["plan-checker"] = {
+      runtime.configs.run.aliases["tech-lead"] = {
         harness: "fake",
         model: "fake-check",
       };
@@ -33,12 +33,12 @@ describe("PM item decisions for a decided missing required bullet", () => {
       fs.writeFileSync(planPath, BASE_PLAN, "utf8");
 
       let pmCalls = 0;
-      let checkerCalls = 0;
-      const checkerPrompts: string[] = [];
+      let techLeadCalls = 0;
+      const techLeadPrompts: string[] = [];
       const pmPrompts: string[] = [];
-      const checkerTurn: FakeTurnHandler = (req, ctx) => {
-        checkerCalls += 1;
-        checkerPrompts.push(promptWithFolder(req));
+      const techLeadTurn: FakeTurnHandler = (req, ctx) => {
+        techLeadCalls += 1;
+        techLeadPrompts.push(promptWithFolder(req));
         ctx.writeOutcome(
           outcome({
             summary: "beta still needs the architect",
@@ -58,8 +58,8 @@ describe("PM item decisions for a decided missing required bullet", () => {
         );
         return fakeTurnResult(req);
       };
-      fake.script(checkerTurn, { when: whenTurn({ step: "plancheck" }) });
-      fake.script(checkerTurn, { when: whenTurn({ step: "plancheck" }) });
+      fake.script(techLeadTurn, { when: whenTurn({ step: "techlead" }) });
+      fake.script(techLeadTurn, { when: whenTurn({ step: "techlead" }) });
       fake.script(
         (req, ctx) => {
           pmCalls += 1;
@@ -101,17 +101,17 @@ describe("PM item decisions for a decided missing required bullet", () => {
       const iter2 = await runIterPm(runtime, 2, root);
       expect(iter2.status).toBe("done");
       expect(pmCalls).toBe(3);
-      expect(checkerCalls).toBe(1);
+      expect(techLeadCalls).toBe(1);
       expect(pmPrompts[2]).toContain("beta");
       expect(pmPrompts[2]).toContain("has no file persisted");
 
       const iter3 = await runIterPm(runtime, 3, root);
       expect(iter3.status).toBe("done");
       expect(pmCalls).toBe(4);
-      expect(checkerCalls).toBe(2);
-      expect(checkerPrompts[1]).toContain("beta");
-      expect(checkerPrompts[1]).toContain("has no file persisted");
-      expect(checkerPrompts[1]).toContain("still cannot formalize beta");
+      expect(techLeadCalls).toBe(2);
+      expect(techLeadPrompts[1]).toContain("beta");
+      expect(techLeadPrompts[1]).toContain("has no file persisted");
+      expect(techLeadPrompts[1]).toContain("still cannot formalize beta");
 
       const records = await runtime.store.listRecords();
       const decisions = records.filter(

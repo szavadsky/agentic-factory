@@ -117,12 +117,22 @@ export interface TaskFile {
    */
   fixes?: string[];
   /**
-   * PM mark for a simple first upscope in a chain: skips the plan-checker
+   * PM mark for a simple first upscope in a chain: skips the tech-lead
    * follow-up review wait before dispatch. Ignored on non-upscope tasks and
    * second upscopes.
    */
   simpleUpscope?: boolean;
-  /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
+  /**
+   * The question the architect has to settle; while set, the unstarted task and
+   * what depends on it wait. Ignored once the task has started.
+   */
+  onHold?: string;
+  /**
+   * Why the goal stands without this task for now, the architect's decision;
+   * while set, the unstarted task does not start and holds nothing else.
+   * Ignored once the task has started.
+   */
+  deferred?: string;
 }
 
 export interface TaskFileFinding {

@@ -17,7 +17,7 @@
     - The folder is inside the agent's working directory and excluded from git, so everything a turn must read or write is reachable with the harness's own file tools under default permissions. The kernel copies the outcome into its records after the turn.
 
 #### Prompt shape
-- [[PromptForModern]] Minimum, toned-down prompt (no ALL CAPITALS, no "must", "critical"):
+- [[PromptForModern]] Minimum, toned-down prompt for modern models (no ALL CAPITALS, no "must", "critical"), not step by step:
     - what shall be produced;
     - non-standard environment (e.g. command to validate output, run gates - pointer to infra report);
     - what shall be considered (specific files).
@@ -32,4 +32,4 @@
 
 #### Prompt content
 - [[NoUselessCeremony]] All agents, especially the architect, focus on technical work. All agents involved in task definitions and acceptance (architect, second opinion, task reviewers, implementers, code reviewers) shall get a reminder. Agents create and deliver work under git, with named artefacts. Reviewers/QAs are not to demand a burden of proof.
-- [[PromptDebloatCompliance]] All prompts shall be semantically compressed: no filler, no repeats, no restatement of the output schema in prose, no useless "you are", "make no mistakes". What to do (e.g. for a reviewer: validate the commit against the base for correctness, lean code, resolve concerns), the output shape, assumptions, how.
+- [[PromptDebloatCompliance]] All prompts shall be semantically compressed: no filler, no repeats, no restatement of the output schema in prose, no useless "you are", "make no mistakes", no history of how things came about, no explanation why the prompt is written this way. What to do (e.g. for a reviewer: validate the commit against the base for correctness, lean code, resolve concerns), the output shape, assumptions, how. Task files, and all other text the factory writes for an agent, are prompts too and follow the same rules (see TaskInContext).

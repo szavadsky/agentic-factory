@@ -26,7 +26,7 @@ export const KERNEL_TURN_STEPS = {
   front: "any",
   intent: "any",
   packprep: "any",
-  plancheck: "any",
+  techlead: "any",
   planreturn: "any",
   planreview: "any",
   pm: "any",

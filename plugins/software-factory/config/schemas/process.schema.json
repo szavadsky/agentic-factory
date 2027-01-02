@@ -1153,7 +1153,8 @@
                 "concerns",
                 "iteration-done",
                 "steer",
-                "relaunch"
+                "relaunch",
+                "consult"
               ]
             },
             "reviewer": {
@@ -1167,7 +1168,8 @@
                 "boundary",
                 "forced",
                 "item-reject",
-                "follow-up-review"
+                "follow-up-review",
+                "execution-review"
               ]
             },
             "dagExhausted": {
@@ -1371,7 +1373,7 @@
           ],
           "additionalProperties": false
         },
-        "plancheck": {
+        "techlead": {
           "type": "object",
           "properties": {
             "prompt": {
@@ -1713,7 +1715,8 @@
                     "concerns",
                     "iteration-done",
                     "steer",
-                    "relaunch"
+                    "relaunch",
+                    "consult"
                   ]
                 }
               },
@@ -1903,6 +1906,48 @@
       "type": "integer",
       "exclusiveMinimum": 0,
       "maximum": 9007199254740991
+    },
+    "executionReview": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "ended": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "parked": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "raised": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "milestone": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "derived": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "additionalProperties": false
     },
     "wasteSpikeThreshold": {
       "type": "integer",

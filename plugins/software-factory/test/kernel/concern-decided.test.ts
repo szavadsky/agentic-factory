@@ -14,7 +14,7 @@ import {
 import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { partitionDebts } from "../../src/kernel/derive.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { openConcernBrief } from "../../src/kernel/pm/prompts-briefs.js";
 import {
   concernsToJudge,
@@ -341,12 +341,12 @@ describe("the decided-concern rule in record order", () => {
     expect(dispositions.get(id)?.kind).toBe("dismissed");
   });
 
-  it("applies the same rule to a plan-checker dismissal, a closed hold and a dropped follow-up", () => {
+  it("applies the same rule to a tech-lead dismissal, a closed hold and a dropped follow-up", () => {
     const id = recordedConcernId({ kind: "risk", text: TEXT });
-    const checker = (seq: number) =>
+    const techLeadRecord = (seq: number) =>
       rec(seq, {
         slug: undefined,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         outcome: outcome({
           planCheck: {
             verdict: "architect",
@@ -356,7 +356,7 @@ describe("the decided-concern rule in record order", () => {
           },
         }),
       });
-    const same = [raised(1, "alpha"), checker(2), raised(3, "beta")];
+    const same = [raised(1, "alpha"), techLeadRecord(2), raised(3, "beta")];
     expect(openConcerns(same)).toEqual([]);
     expect(
       openConcerns([...same, raised(4, "beta", { evidence: "src/new.ts:1" })]),

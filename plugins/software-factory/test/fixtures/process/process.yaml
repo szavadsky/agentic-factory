@@ -179,11 +179,11 @@ boundary:
       role: pack-preparer,
       deliverable: "pack section list",
     }
-  plancheck:
+  techlead:
     {
-      prompt: plan-checker,
-      alias: plan-checker,
-      role: plan-checker,
+      prompt: tech-lead,
+      alias: tech-lead,
+      role: tech-lead,
       deliverable: "plan verdict",
     }
   pm: { prompt: pm, alias: pm, role: pm, deliverable: "task files" }
