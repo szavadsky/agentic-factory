@@ -105,6 +105,8 @@ export interface StepRecord {
   iteration: number;
   slug?: string;
   step: string;
+  /** The retired step name this record's folder carries; in memory only, set when an old record is read. */
+  folderStep?: string;
   /** Custom architecture-flow step's prompt name, binding a step id reused across flows to the prompt it ran. */
   prompt?: string;
   round: number;
