@@ -84,6 +84,9 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
   scriptStallLeave(harness, ["p"]);
   // The blocked ending raises a concern the PM also leaves.
   scriptStallLeave(harness, ["p"]);
+  // Wave end can run one more stall turn (concern judgement) than the two
+  // park routings above; leave any extra park as well.
+  scriptStallLeave(harness, ["p"]);
   harness.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),
   });
