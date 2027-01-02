@@ -1,20 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+  tryAcquireLease,
+} from "../../src/core/lease-store.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { execute } from "../../src/kernel/infra-handling-execute.js";
 import type { ApplyOptions } from "../../src/kernel/infra-handling-types.js";
-import {
-  carrySemaphoresAcrossReload,
-  semaphoresFor,
-} from "../../src/kernel/semaphores.js";
+import { semaphoreSnapshotAcrossReload } from "../../src/kernel/semaphores.js";
 import type { ConfigBundle } from "../../src/kernel/types.js";
 import {
   claimMergeScratchSlot,
   MERGE_SCRATCH_SLOTS,
   releaseMergeScratchSlot,
 } from "../../src/kernel/worktree/merge-slots.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
@@ -26,73 +28,44 @@ function bundleWith(semaphores: { name: string; max: number }[]): ConfigBundle {
   } as unknown as ConfigBundle;
 }
 
-describe("semaphore retune across config reload", () => {
-  it("keeps live holders counting when maxima are lowered in place", async () => {
-    const semaphores = new Semaphores([
-      { name: "tests-gate", max: 2 },
-      { name: "other", max: 1 },
-    ]);
-    const first = await semaphores.acquire(["tests-gate"]);
-    const second = await semaphores.acquire(["tests-gate"]);
-
-    semaphores.retune([{ name: "tests-gate", max: 1 }]);
-
-    // In-use counts above the lowered max drain naturally: no new grant
-    // until holders release down to the new limit.
-    expect(semaphores.held("tests-gate")).toBe(2);
-    expect(semaphores.limit("tests-gate")).toBe(1);
-    expect(semaphores.tryAcquire(["tests-gate"])).toBeUndefined();
-    first();
-    expect(semaphores.tryAcquire(["tests-gate"])).toBeUndefined();
-    second();
-    const third = semaphores.tryAcquire(["tests-gate"]);
-    expect(third).toBeDefined();
-    third?.();
-    // A name no longer declared keeps its last max so its holders drain.
-    expect(semaphores.limit("other")).toBe(1);
-  });
-
-  it("carries the live pool across a reload instead of minting a fresh one", async () => {
+describe("semaphore maxima across config reload", () => {
+  it("reports the maxima before and after a loadable reload", () => {
     const before = bundleWith([{ name: "tests-gate", max: 2 }]);
     const after = bundleWith([
       { name: "tests-gate", max: 1 },
       { name: "new-sem", max: 3 },
     ]);
-    const pool = semaphoresFor(before);
-    const held = await pool.acquire(["tests-gate"]);
-
-    const snapshot = carrySemaphoresAcrossReload(before, after);
-
+    const snapshot = semaphoreSnapshotAcrossReload(before, after);
     expect(snapshot.before["tests-gate"]).toBe(2);
     expect(snapshot.after["tests-gate"]).toBe(1);
     expect(snapshot.after["new-sem"]).toBe(3);
-    // Same pool object: the live holder still counts against the new max,
-    // so the cap is not silently raised by the reload.
-    expect(semaphoresFor(after)).toBe(pool);
-    expect(pool.held("tests-gate")).toBe(1);
-    expect(pool.limit("tests-gate")).toBe(1);
-    expect(pool.limit("new-sem")).toBe(3);
-    expect(pool.tryAcquire(["tests-gate"])).toBeUndefined();
-    held();
-    expect(pool.tryAcquire(["tests-gate"])).toBeDefined();
   });
 
-  it("mints the new maxima when no pool existed before the reload", () => {
+  it("refuses a reload whose declarations conflict across layers", () => {
     const before = bundleWith([{ name: "tests-gate", max: 2 }]);
-    const after = bundleWith([{ name: "tests-gate", max: 5 }]);
-    carrySemaphoresAcrossReload(before, after);
-    expect(semaphoresFor(after).limit("tests-gate")).toBe(5);
+    const after = {
+      repo: { semaphores: [{ name: "tests-gate", max: 1 }] },
+      process: {},
+      run: { semaphores: [{ name: "tests-gate", max: 3 }] },
+    } as unknown as ConfigBundle;
+    expect(() => semaphoreSnapshotAcrossReload(before, after)).toThrow(
+      /declared with max 3/,
+    );
   });
 
-  it("keeps live holders counting across an infra retry config reload", async () => {
+  it("keeps a live store lease binding across an infra retry config reload", async () => {
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "tests", command: "exit 0" }],
     });
     const runtime = await makeRuntime(repo, goal, {
       fake: new FakeHarness({ id: "fake" }),
     });
-    const hold = semaphoresFor(runtime.configs).tryAcquire(["overall"]);
-    expect(hold).toBeDefined();
+    const dbPath = path.join(repo.dir, "leases.sqlite");
+    const request = {
+      semaphores: [{ name: "overall", max: 1, declaredIn: "run.yaml" }],
+      priority: 0,
+      waitLimitMs: 5000,
+    };
     const red: CheckResult = {
       name: "tests",
       ok: false,
@@ -100,40 +73,37 @@ describe("semaphore retune across config reload", () => {
       output: "",
       fingerprint: "timeout",
     };
-    try {
-      const result = await execute(
-        {
-          runtime,
-          iteration: 1,
-          source: "checks",
-          slug: "a",
-          worktree: runtime.paths.goalCheckout,
-          checks: [red],
-          red: [red],
-          incident: { verdict: "infra", handling: "retry" },
-          preexisting: new Set<string>(),
-        } as unknown as ApplyOptions,
-        { handling: "retry" },
-        ["tests"],
-        [],
-      );
-      expect(result.infra).toBeUndefined();
-      expect(semaphoresFor(runtime.configs).held("overall")).toBe(1);
-      expect(
-        semaphoresFor(runtime.configs).tryAcquire(["overall"]),
-      ).toBeUndefined();
-    } finally {
-      hold?.();
-      cleanupFlowRepo(repo);
-    }
-  });
-
-  it("rejects an invalid retune set without changing the pool", async () => {
-    const semaphores = new Semaphores([{ name: "a", max: 2 }]);
-    expect(() => semaphores.retune([{ name: "a", max: 0 }])).toThrow();
-    expect(semaphores.limit("a")).toBe(2);
-    const release = await semaphores.acquire(["a"]);
-    release();
+    await withLeaseDb(dbPath, async () => {
+      const hold = await acquireLease(request, { dbPath });
+      try {
+        const result = await execute(
+          {
+            runtime,
+            iteration: 1,
+            source: "checks",
+            slug: "a",
+            worktree: runtime.paths.goalCheckout,
+            checks: [red],
+            red: [red],
+            incident: { verdict: "infra", handling: "retry" },
+            preexisting: new Set<string>(),
+          } as unknown as ApplyOptions,
+          { handling: "retry" },
+          ["tests"],
+          [],
+        );
+        expect(result.infra).toBeUndefined();
+        expect(
+          readLeaseStoreStatus({ dbPath }).holds.flatMap((entry) =>
+            entry.semaphores.map((sem) => sem.name),
+          ),
+        ).toEqual(["overall"]);
+        expect(await tryAcquireLease(request, { dbPath })).toBeUndefined();
+      } finally {
+        await hold.release();
+        cleanupFlowRepo(repo);
+      }
+    });
   });
 });
 

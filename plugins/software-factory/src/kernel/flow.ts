@@ -16,8 +16,11 @@ import type { ActionSlotHolds } from "./flow-types.js";
 import { type MergeResult, mergeTask } from "./integrate.js";
 import { recordUpscopeRemainder } from "./integrate/upscope-concern.js";
 import { runWithLeaseContext } from "../core/lease-context.js";
-import { acquireScriptLease, scriptAdmissionFailure } from "./turn-leases.js";
-import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
+import {
+  acquireScriptLease,
+  endedByStop,
+  scriptAdmissionFailure,
+} from "./turn-leases.js";
 import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import { taskLeasePriority } from "./next.js";
 import type { DrainController } from "./signals.js";
@@ -94,16 +97,15 @@ export async function withScriptSlot<T>(
   run: () => Promise<T>,
   options: TurnLeaseOptions = {},
 ): Promise<T> {
-  const hold = await acquireScriptLease(
-    runtime,
-    options,
-    holds?.script,
-    holds?.notify,
-  );
+  const lease =
+    holds?.script ??
+    (await endedByStop(runtime, options.signal, (signal) =>
+      acquireScriptLease(runtime, { ...options, signal }),
+    ));
   try {
-    return await runWithLeaseContext(hold.lease, run);
+    return await runWithLeaseContext(lease, run);
   } finally {
-    hold.release();
+    lease?.releaseSync();
   }
 }
 
@@ -166,7 +168,7 @@ export async function executeTaskAction(
       flow,
       tier: action.tier,
       signals,
-      ...(holds?.script !== undefined ? { scriptRelease: holds.script } : {}),
+      ...(holds?.script !== undefined ? { scriptLease: holds.script } : {}),
       ...(holds?.notify !== undefined ? { notifySlot: holds.notify } : {}),
       ...(holds?.agentGate !== undefined ? { agentGate: holds.agentGate } : {}),
       ...(holds?.agentTicket !== undefined
@@ -178,14 +180,8 @@ export async function executeTaskAction(
     });
   }
   if (action.kind === "finish" || action.kind === "park") {
-    // Dispatch runs these inline and they only write records and reclaim a
-    // worktree: the local slot alone, so no other launch's lease stalls it.
-    const script = holds?.script ?? (await acquireScriptSlot(runtime));
-    try {
-      return await endTask(runtime, task, action, iteration, state);
-    } finally {
-      releaseSlot(script, holds?.notify);
-    }
+    // Terminal record/reclaim work holds no machine lease.
+    return endTask(runtime, task, action, iteration, state);
   }
   return withScriptSlot(
     runtime,

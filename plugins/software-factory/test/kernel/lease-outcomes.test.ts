@@ -28,7 +28,6 @@ import { runGates } from "../../src/kernel/gates.js";
 import { markInfraGates } from "../../src/kernel/infra-gates.js";
 import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
 import { taskLeasePriority } from "../../src/kernel/next.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import {
   queuedRequest,
@@ -139,7 +138,7 @@ describe("script action leases", () => {
         signals.handleSignal("SIGTERM");
         signals.handleSignal("SIGTERM");
         expect(await action).toEqual({ cancelled: true });
-        expect(semaphoresFor(runtime.configs).held("script")).toBe(0);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(1);
         expect(await runtime.store.listRecords()).toEqual([]);
       } finally {
         await holder.release();
@@ -148,7 +147,7 @@ describe("script action leases", () => {
   });
 
   it("reports a wait that outlives its limit as lease-wait infra", async () => {
-    const { dbPath, runtime, run } = await checksWaiting();
+    const { dbPath, run } = await checksWaiting();
     await withLeaseDb(dbPath, async () => {
       const holder = await holdAll(dbPath, "script");
       try {
@@ -156,7 +155,7 @@ describe("script action leases", () => {
         await queuedRequest(dbPath, "script");
         setSystemTime(new Date(Date.now() + 25 * 60 * 60 * 1000));
         expect(await action).toMatchObject({ infra: { cause: "lease-wait" } });
-        expect(semaphoresFor(runtime.configs).held("script")).toBe(0);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(1);
       } finally {
         setSystemTime();
         await holder.release();
@@ -177,7 +176,7 @@ describe("script action leases", () => {
         fs.mkdirSync(dbPath);
       });
       await expect(broken).rejects.toThrow();
-      expect(semaphoresFor(runtime.configs).held("script")).toBe(0);
+      expect(fs.statSync(dbPath).isDirectory()).toBe(true);
     });
   });
 

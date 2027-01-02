@@ -24,7 +24,6 @@ import type {
 } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import { GATE_SEMAPHORE_TIER } from "../core/semaphores-types.js";
-import { AcquireAborted } from "../core/semaphores.js";
 import { DEFAULT_GATE_LEASE_WAIT_MS } from "../core/test-workers.js";
 import type { ProcessResult } from "../core/types.js";
 import type { GateLeaseRequest } from "./gate-lease-request.js";
@@ -266,7 +265,7 @@ async function acquireGateLease(
       },
     );
   } catch (error) {
-    if (error instanceof LeaseAbortedError) throw new AcquireAborted();
+    if (error instanceof LeaseAbortedError) throw new LeaseAbortedError();
     if (error instanceof LeaseTierOrderError) {
       throw new GateLeaseWaitError(error.message, { cause: error });
     }
@@ -309,7 +308,7 @@ export async function runGateHolding(
     request: GateLeaseRequest,
   ): Promise<DeclaredGateRun> => {
     // A grant can land in the abort's tick; spawning now would outlive the reap.
-    if (signal?.aborted) throw new AcquireAborted();
+    if (signal?.aborted) throw new LeaseAbortedError();
     const controller = new AbortController();
     const onAbort = () => controller.abort();
     signal?.addEventListener("abort", onAbort, { once: true });
@@ -337,7 +336,7 @@ export async function runGateHolding(
           throw error;
         }
         if (
-          error instanceof AcquireAborted &&
+          error instanceof LeaseAbortedError &&
           lost !== undefined &&
           !signal?.aborted
         ) {
@@ -346,7 +345,7 @@ export async function runGateHolding(
         }
         throw error;
       }
-      if (signal?.aborted) throw new AcquireAborted();
+      if (signal?.aborted) throw new LeaseAbortedError();
       if (lost !== undefined) return leaseLostRun(gate, lost);
       const result = await run(lease, controller.signal);
       return lost !== undefined ? leaseLostRun(gate, lost, result) : result;

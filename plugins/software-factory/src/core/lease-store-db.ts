@@ -450,6 +450,22 @@ export function deleteLeaseRowByToken(
   return result.changes > 0;
 }
 
+/** Updates a lease row's owner only when its id and token both match. */
+export function updateLeaseOwner(
+  db: Database,
+  leaseId: number,
+  token: string,
+  ownerPid: number,
+  ownerStartTime: string | null | undefined,
+): boolean {
+  const result = db
+    .query(
+      "UPDATE leases SET owner_pid = ?, owner_start_time = ? WHERE id = ? AND token = ?",
+    )
+    .run(ownerPid, ownerStartTime ?? null, leaseId, token);
+  return result.changes > 0;
+}
+
 /** Reads the resource minimums of all waiting lease rows, without writing. */
 export function readWaitingResourceMinimums(
   db: Database,

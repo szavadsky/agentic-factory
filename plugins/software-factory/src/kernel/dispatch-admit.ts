@@ -34,9 +34,13 @@ import {
 import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { loadPriceTable } from "./openrouter.js";
 import { aliasEffortLevels } from "./pricing.js";
-import { REPAIR_LEASE_PRIORITY } from "./next.js";
+import { REPAIR_LEASE_PRIORITY, taskLeasePriority } from "./next.js";
 import { scriptAdmissionFailure } from "./turn-leases.js";
-import { availableAgentTier, tryAcquireScriptSlot } from "./turn-slots.js";
+import {
+  availableAgentTier,
+  scriptLeaseNeeded,
+  tryAcquireScriptSlot,
+} from "./turn-slots.js";
 import type {
   Action,
   State,
@@ -169,8 +173,28 @@ export function turnAllows(state: DispatchState, turnsUsed: number): boolean {
   );
 }
 
+export const LEASE_POLL_MS = 100;
+
+export function leaseRefused(state: DispatchState): boolean {
+  return state.leaseBlocked === true;
+}
+
+export function clearLeaseRefused(state: DispatchState): void {
+  state.leaseBlocked = false;
+}
+
+export async function waitForLeaseCapacity(
+  state: DispatchState,
+): Promise<"continue" | undefined> {
+  if (!leaseRefused(state) || state.cancelled || state.drain !== undefined) {
+    return undefined;
+  }
+  await state.sleep(LEASE_POLL_MS);
+  return "continue";
+}
+
 /** A started task turn is admitted when its turn budget and semaphores allow. */
-function admitStep(
+async function admitStep(
   state: DispatchState,
   action: Action & { slug: string; kind: "step" },
   task: TaskFile,
@@ -178,7 +202,7 @@ function admitStep(
   hold: ActiveHolds,
   turnsUsed: number,
   records: StepRecord[],
-): void {
+): Promise<void> {
   if (hasStopFile(state.runtime)) return;
   if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
@@ -200,21 +224,37 @@ function admitStep(
     return;
   }
   const step = findStep(flowOf(state.runtime, task), action.step);
-  if (availableAgentTier(state.runtime, target, step.semaphores) === undefined)
+  const priority = taskLeasePriority(
+    taskState,
+    state.runtime.configs.process.flows,
+  );
+  if (
+    (await availableAgentTier(state.runtime, target, step.semaphores, {
+      priority,
+    })) === undefined
+  ) {
+    if (target.tiers.length > 0) state.leaseBlocked = true;
     return;
-  const script = tryAcquireScriptSlot(state.runtime);
-  if (script === undefined) return;
+  }
+  const scriptNeeded = scriptLeaseNeeded(state.runtime);
+  const script = scriptNeeded
+    ? await tryAcquireScriptSlot(state.runtime, { priority })
+    : undefined;
+  if (scriptNeeded && script === undefined) {
+    state.leaseBlocked = true;
+    return;
+  }
   startAction(state, action, taskState, task, true, script);
 }
 
 /** Checks and merges run while draining once the task itself has started. */
-function admitScript(
+async function admitScript(
   state: DispatchState,
   action: Action & { slug: string; kind: "checks" | "merge" },
   task: TaskFile,
   taskState: TaskState,
   hold: ActiveHolds,
-): void {
+): Promise<void> {
   if (taskState.turns === 0 && !drainAllows(state, task)) return;
   if (
     (hold.slugs.has(action.slug) || hold.followUps?.has(action.slug)) &&
@@ -222,18 +262,31 @@ function admitScript(
     taskState.turns === 0
   )
     return;
-  const script = tryAcquireScriptSlot(state.runtime, action.kind === "checks");
-  if (script === undefined) return;
+  const priority = taskLeasePriority(
+    taskState,
+    state.runtime.configs.process.flows,
+  );
+  const scriptNeeded = scriptLeaseNeeded(state.runtime);
+  const script = scriptNeeded
+    ? await tryAcquireScriptSlot(state.runtime, {
+        priority,
+        reserveForProgress: action.kind === "checks",
+      })
+    : undefined;
+  if (scriptNeeded && script === undefined) {
+    state.leaseBlocked = true;
+    return;
+  }
   startAction(state, action, taskState, task, false, script);
 }
 
 /** Dispatches the kernel's `dev-pipeline` in the raising turn's worktree. */
-function admitDevPipeline(
+async function admitDevPipeline(
   state: DispatchState,
   tasks: TaskFile[],
   snapshot: State,
   runningAtRead: ReadonlySet<string>,
-): void {
+): Promise<void> {
   const concern = snapshot.cicdConcern;
   if (!concern || concern.pipelineSeq !== undefined) return;
   if (
@@ -251,8 +304,17 @@ function admitDevPipeline(
   ) {
     return;
   }
-  const script = tryAcquireScriptSlot(state.runtime);
-  if (script === undefined) return;
+  const scriptNeeded = scriptLeaseNeeded(state.runtime);
+  const script = scriptNeeded
+    ? await tryAcquireScriptSlot(state.runtime, {
+        priority: REPAIR_LEASE_PRIORITY,
+        signal: (state.opts.signals ?? state.runtime.signals)?.signal,
+      })
+    : undefined;
+  if (scriptNeeded && script === undefined) {
+    state.leaseBlocked = true;
+    return;
+  }
   const promise = withScriptSlot(
     state.runtime,
     { script, notify: () => state.slotWake?.notify() },
@@ -309,7 +371,7 @@ export async function admitAction(
   runningAtRead: ReadonlySet<string>,
 ): Promise<boolean> {
   if (action.kind === "dev-pipeline") {
-    admitDevPipeline(state, tasks, snapshot, runningAtRead);
+    await admitDevPipeline(state, tasks, snapshot, runningAtRead);
     return false;
   }
   if (runningAtRead.has(action.slug) || state.running.has(action.slug))
@@ -341,15 +403,13 @@ export async function admitAction(
     return false;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
-    admitStep(state, action, task, taskState, hold, turnsUsed, records);
+    await admitStep(state, action, task, taskState, hold, turnsUsed, records);
     return false;
   }
   if (action.kind === "checks" || action.kind === "merge") {
-    admitScript(state, action, task, taskState, hold);
+    await admitScript(state, action, task, taskState, hold);
     return false;
   }
-  const script = tryAcquireScriptSlot(state.runtime);
-  if (script === undefined) return false;
-  await runTerminalAction(state, action, taskState, task, script);
+  await runTerminalAction(state, action, taskState, task);
   return true;
 }

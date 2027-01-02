@@ -11,7 +11,7 @@ import {
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import {
   readLine,
@@ -324,7 +324,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
       path.join(dir, "green.test.ts"),
       `import { expect, it } from "bun:test"; it("ok", () => expect(true).toBe(true));\n`,
     );
-    const sems = new Semaphores([{ name: "tests-gate", max: 1 }]);
+    const sems = semaphoreLimits([{ name: "tests-gate", max: 1 }]);
 
     const { res } = await withLeaseDb(dbPath, () =>
       runDeclaredGate(
@@ -447,7 +447,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
       encoding: "utf8",
     });
     expect(lockResult.status).toBe(0);
-    const sems = new Semaphores([{ name: "tests-gate", max: 1 }]);
+    const sems = semaphoreLimits([{ name: "tests-gate", max: 1 }]);
 
     const { res } = await withLeaseDb(dbPath, () =>
       runDeclaredGate(

@@ -15,10 +15,10 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import {
   acquireLease,
+  LeaseAbortedError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import { logger } from "../../src/core/logger.js";
-import { AcquireAborted } from "../../src/core/semaphores.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -279,7 +279,7 @@ describe("a launch and lease waits", () => {
         const queued = await queuedRequest(dbPath, "tests-gate");
         expect(queued.priority).toBe(MERGE_LEASE_PRIORITY);
         stop.abort();
-        expect(await base).toBeInstanceOf(AcquireAborted);
+        expect(await base).toBeInstanceOf(LeaseAbortedError);
         expect(
           (await runtime.store.listRecords()).some(
             (record) => record.checks !== undefined,

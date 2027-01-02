@@ -1,4 +1,4 @@
-import { AcquireAborted } from "../core/semaphores.js";
+import { LeaseAbortedError } from "../core/lease-store.js";
 import path from "node:path";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
@@ -140,7 +140,7 @@ export async function runBaseGates(
       mapCheck: (gate, check) => gateCheck(gate, check),
     });
     // An aborted command says nothing about the base; record no verdict.
-    if (signal?.aborted) throw new AcquireAborted();
+    if (signal?.aborted) throw new LeaseAbortedError();
     return judgedChecks(judged);
   } finally {
     await reapGateProcesses(dir);

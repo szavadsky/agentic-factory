@@ -24,7 +24,7 @@ import {
 } from "./preflight/alias-references.js";
 import { loadPrompts } from "./prompts.js";
 import { scriptMeta } from "./record.js";
-import { carrySemaphoresAcrossReload } from "./semaphores.js";
+import { semaphoreSnapshotAcrossReload } from "./semaphores.js";
 import type { SemaphoreMaximaSnapshot } from "./semaphores-types.js";
 import type { ConfigBundle, KernelRuntime, LaunchTarget } from "./types.js";
 
@@ -197,9 +197,9 @@ function changedLayerHashes(
 }
 
 /**
- * Re-reads every layer via reloadTarget/reloadBundle and swaps runtime state,
- * carrying the live semaphore pool across. Returns the semaphore maxima
- * before/after the reload.
+ * Re-reads every layer via reloadTarget/reloadBundle, validates and swaps
+ * runtime state, and compares the semaphore maxima before and after the
+ * reload (no pool carried).
  */
 function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
   const target = reloadTarget(runtime);
@@ -233,7 +233,7 @@ function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
     repo: configs.repo,
     goalDir: runtime.paths.goalDir,
   });
-  const snapshot = carrySemaphoresAcrossReload(runtime.configs, configs);
+  const snapshot = semaphoreSnapshotAcrossReload(runtime.configs, configs);
   runtime.configs = configs;
   runtime.limits = toLimits(configs);
   runtime.prompts = prompts;

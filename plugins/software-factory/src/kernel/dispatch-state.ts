@@ -52,6 +52,7 @@ export async function prepareDispatch(
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
+    leaseBlocked: false,
     agentGate: { open: true, nextTicket: 0 },
     seenSteers: new Set(opts.seenSteers ?? []),
     holds: [],

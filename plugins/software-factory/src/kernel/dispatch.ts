@@ -16,7 +16,14 @@ import { writeDueCicdEscalations } from "./cicd-escalation.js";
 import { settleCicdSkips } from "./cicd-repair.js";
 import type { derive } from "./derive.js";
 import { deriveForRuntime } from "./runtime-derive.js";
-import { admitAction, updateDrain } from "./dispatch-admit.js";
+import {
+  LEASE_POLL_MS,
+  admitAction,
+  clearLeaseRefused,
+  leaseRefused,
+  updateDrain,
+  waitForLeaseCapacity,
+} from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
 import {
   attachFollowUpHolds,
@@ -58,7 +65,6 @@ import { taskTypeBlocked } from "./infra-handling.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { reconcileInFlightRecords } from "./recovery.js";
-import { semaphoresFor } from "./semaphores.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
@@ -73,13 +79,10 @@ async function settleRunning(state: DispatchState): Promise<void> {
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
 }
 
-async function runAdmitPass(
+async function admitPassPrelude(
   state: DispatchState,
   stage: PollStage,
-  read: LoopRead,
-  watch: SteerWatch,
-  wakeMs?: number,
-): Promise<DispatchResult | "continue" | undefined> {
+): Promise<void> {
   drainForPromote(state, stage.snapshot);
   await settleCicdSkips(state.runtime, stage.snapshot);
   // Skip while a PM turn is in flight: gate adjudication's repair-task
@@ -89,53 +92,80 @@ async function runAdmitPass(
     await settleGateAdjudications(state.runtime, stage.snapshot);
   }
   await writeDueCicdEscalations(state.runtime, stage.snapshot);
+}
+
+function runningMatchesRead(state: DispatchState, read: LoopRead): boolean {
+  const runningNow = new Set(state.running.keys());
+  return (
+    runningNow.size === read.runningAtRead.size &&
+    ![...runningNow].some((slug) => !read.runningAtRead.has(slug))
+  );
+}
+
+async function waitWhileRunning(
+  state: DispatchState,
+  watch: SteerWatch,
+  wakeMs?: number,
+): Promise<void> {
+  // The watch's wake breaks the wait when a steer has sat long enough:
+  // the next pass claims it and runs its PM turn before these end.
+  // A pending step-crash backoff wakes the loop the same way so a crashed
+  // slug re-enters dispatch promptly while other work runs; outage and setup
+  // faults stay at wave end.
+  const retryAbort = new AbortController();
+  const retryWait = waitForNextRetry(state, retryAbort.signal);
+  const leasePoll = leaseRefused(state)
+    ? state.sleep(LEASE_POLL_MS, { signal: retryAbort.signal })
+    : undefined;
+  try {
+    await Promise.race([
+      ...state.running.values().map((r) => r.promise),
+      watch.wake(),
+      // A tracked boundary PM turn or follow-up check settling re-reads the
+      // state it changed even when an earlier slot notify landed on an
+      // abandoned wait.
+      ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
+      ...(state.followUpCheck !== undefined ? [state.followUpCheck.done] : []),
+      ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
+      ...(retryWait !== undefined ? [retryWait] : []),
+      // The concern debounce wake breaks the wait the same way, so a due
+      // concern turn never waits for a running task to settle first.
+      ...(wakeMs !== undefined
+        ? [waitForBatch(wakeMs, watch, state.sleep)]
+        : []),
+      ...(leasePoll !== undefined ? [leasePoll] : []),
+    ]);
+  } finally {
+    retryAbort.abort();
+  }
+}
+
+async function runAdmitPass(
+  state: DispatchState,
+  stage: PollStage,
+  read: LoopRead,
+  watch: SteerWatch,
+  wakeMs?: number,
+): Promise<DispatchResult | "continue" | undefined> {
+  await admitPassPrelude(state, stage);
   // A running task that finished during the awaits above is absent from the
   // read's snapshot (or vice versa): re-read rather than admit from a stale
   // snapshot that disagrees with the live running set.
-  const runningNow = new Set(state.running.keys());
-  if (
-    runningNow.size !== read.runningAtRead.size ||
-    [...runningNow].some((slug) => !read.runningAtRead.has(slug))
-  ) {
+  if (!runningMatchesRead(state, read)) {
     return "continue";
   }
   if (state.running.size > 0 && state.opts.sleep === undefined) {
     releaseDueRetries(state);
   }
+  clearLeaseRefused(state);
   const settledInline = await admitWave(state, stage, read);
   if (settledInline === "continue") return "continue";
   if (state.running.size > 0) {
-    // The watch's wake breaks the wait when a steer has sat long enough:
-    // the next pass claims it and runs its PM turn before these end.
-    // A pending step-crash backoff wakes the loop the same way so a crashed
-    // slug re-enters dispatch promptly while other work runs; outage and setup
-    // faults stay at wave end.
-    const retryAbort = new AbortController();
-    const retryWait = waitForNextRetry(state, retryAbort.signal);
-    try {
-      await Promise.race([
-        ...state.running.values().map((r) => r.promise),
-        watch.wake(),
-        // A tracked boundary PM turn or follow-up check settling re-reads the
-        // state it changed even when an earlier slot notify landed on an
-        // abandoned wait.
-        ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
-        ...(state.followUpCheck !== undefined
-          ? [state.followUpCheck.done]
-          : []),
-        ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
-        ...(retryWait !== undefined ? [retryWait] : []),
-        // The concern debounce wake breaks the wait the same way, so a due
-        // concern turn never waits for a running task to settle first.
-        ...(wakeMs !== undefined
-          ? [waitForBatch(wakeMs, watch, state.sleep)]
-          : []),
-      ]);
-    } finally {
-      retryAbort.abort();
-    }
+    await waitWhileRunning(state, watch, wakeMs);
     return "continue";
   }
+  const leaseWait = await waitForLeaseCapacity(state);
+  if (leaseWait !== undefined) return leaseWait;
   // A terminal action settled inline: the read predates it, and a dependent
   // it unblocked is ready only in a fresh one.
   return settledInline ? "continue" : undefined;
@@ -425,9 +455,6 @@ export async function runDispatch(
   const debounceMs = runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
   const heldSince: { value: number | undefined } = { value: undefined };
   const watch = createDispatchWatch(runtime, state, opts, debounceMs);
-  const unsubscribePressure = semaphoresFor(
-    runtime.configs,
-  ).onBackpressureRelease(() => state.slotWake?.notify());
   const recheck: RecheckTracker = {};
   try {
     for (;;) {
@@ -465,7 +492,6 @@ export async function runDispatch(
       await recheck.pending;
       await waitForInFlightBaseChecks(runtime.store.goalDir);
     } finally {
-      unsubscribePressure();
       watch.stop();
     }
   }

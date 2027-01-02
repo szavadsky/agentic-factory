@@ -7,7 +7,7 @@
  * and down mark persist in the goal's gate fault store across relaunches.
  */
 import type { CheckResult } from "../core/checks/types.js";
-import { AcquireAborted } from "../core/semaphores.js";
+import { LeaseAbortedError } from "../core/lease-store.js";
 import { errorMessage } from "../core/text.js";
 import {
   FAULT_INFRA_AGENT_THRESHOLD,
@@ -103,7 +103,7 @@ async function runGateFaultConsult(
     return settled;
   } catch (error) {
     // The launch's abort ended a retried gate: the consult is not spent.
-    if (error instanceof AcquireAborted) {
+    if (error instanceof LeaseAbortedError) {
       finishFaultConsult(runtime, "gate", target, "cancelled");
     }
     throw error;

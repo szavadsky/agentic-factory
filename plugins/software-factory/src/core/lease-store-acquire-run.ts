@@ -1,15 +1,18 @@
-/** Lease wait loop and plan completion helpers for `acquireLease`. */
+/** Lease wait loop and plan completion helpers for `acquireLease` and `tryAcquireLease`. */
 import type { Database } from "bun:sqlite";
 import { hasResourceMinimum } from "./lease-resources.js";
 import { planInitialLease } from "./lease-store-acquire.js";
-import { withImmediateTransaction } from "./lease-store-db.js";
+import {
+  deleteLeaseRowByToken,
+  withImmediateTransaction,
+} from "./lease-store-db.js";
 import { LeaseWaitTimeoutError } from "./lease-store-errors.js";
 import type { LeaseLostError } from "./lease-store-errors.js";
 import {
   finalizeAcquiredLease,
   finishFullyCoveredLease,
 } from "./lease-store-handle.js";
-import { readStatusFromDb } from "./lease-store-queue.js";
+import { readStatusFromDb, tryGrantQueue } from "./lease-store-queue.js";
 import { probeDeadLeaseIds } from "./lease-store-owner.js";
 import { waitForLeaseGrant } from "./lease-store-wait.js";
 import type {
@@ -118,27 +121,51 @@ async function waitForGrant(input: {
   };
 }
 
+function initialLeaseInput(
+  setup: AcquireSetup,
+  planAt: number,
+  deadLeaseIds: ReturnType<typeof probeDeadLeaseIds>,
+) {
+  return {
+    deadLeaseIds,
+    request: setup.request,
+    semaphores: setup.semaphores,
+    ownerPid: setup.cfg.ownerPid,
+    ownerStartTime: setup.ownerStartTime,
+    ownerBootId: setup.ownerBootId,
+    ownerPidNs: setup.ownerPidNs,
+    inheritable: setup.cfg.inheritable,
+    outerTokens: setup.outerTokens,
+    enqueuedAt: planAt,
+    skipLimit: setup.cfg.skipLimit,
+    os: setup.cfg.os,
+    initialResources: setup.initialResources,
+    joinOwner: setup.cfg.joinOwner,
+    heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
+  };
+}
+
 export function planLease(setup: AcquireSetup, planAt: number) {
   const deadLeaseIds = probeDeadLeaseIds(setup.db, setup.cfg.os, planAt);
   return withImmediateTransaction(setup.db, (tx) =>
-    planInitialLease(tx, {
-      deadLeaseIds,
-      request: setup.request,
-      semaphores: setup.semaphores,
-      ownerPid: setup.cfg.ownerPid,
-      ownerStartTime: setup.ownerStartTime,
-      ownerBootId: setup.ownerBootId,
-      ownerPidNs: setup.ownerPidNs,
-      inheritable: setup.cfg.inheritable,
-      outerTokens: setup.outerTokens,
-      enqueuedAt: planAt,
-      skipLimit: setup.cfg.skipLimit,
-      os: setup.cfg.os,
-      initialResources: setup.initialResources,
-      joinOwner: setup.cfg.joinOwner,
-      heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
-    }),
+    planInitialLease(tx, initialLeaseInput(setup, planAt, deadLeaseIds)),
   );
+}
+
+export function planTryLease(setup: AcquireSetup, planAt: number) {
+  const deadLeaseIds = probeDeadLeaseIds(setup.db, setup.cfg.os, planAt);
+  return withImmediateTransaction(setup.db, (tx) => {
+    const plan = planInitialLease(
+      tx,
+      initialLeaseInput(setup, planAt, deadLeaseIds),
+    );
+    if (!plan.ownRow || plan.state?.state === "held") {
+      return { refused: false, plan } as const;
+    }
+    deleteLeaseRowByToken(tx, plan.id, plan.token);
+    tryGrantQueue(tx, planAt, setup.cfg.skipLimit);
+    return { refused: true } as const;
+  });
 }
 
 type LeasePlan = ReturnType<typeof planLease>;

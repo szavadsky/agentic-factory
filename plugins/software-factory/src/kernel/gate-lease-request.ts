@@ -5,7 +5,7 @@ import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import type { GateLeaseRequest } from "./gate-lease-request-types.js";
 import type { SemaphoreLimits } from "./gates-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
-import { semaphoresFor } from "./semaphores.js";
+import { declarationsOrThrow, semaphoreLimits } from "./semaphores.js";
 import type { LeaseConfig } from "./config/types.js";
 import type { ConfigBundle } from "./types.js";
 
@@ -36,16 +36,7 @@ export function gateLeaseRequest(
   };
 }
 
-/** The gates' semaphore maxima read once: a config reload retunes the live pool in place. */
-export function gateLimitSnapshot(
-  configs: ConfigBundle,
-  gates: readonly { semaphores?: readonly string[] }[],
-): SemaphoreLimits {
-  const pool = semaphoresFor(configs);
-  const maxima = new Map(
-    gates
-      .flatMap((gate) => gate.semaphores ?? [])
-      .map((name) => [name, pool.limit(name)]),
-  );
-  return { limit: (name) => maxima.get(name) };
+/** The semaphore limits from the config's declarations. */
+export function gateLimitSnapshot(configs: ConfigBundle): SemaphoreLimits {
+  return semaphoreLimits(declarationsOrThrow(configs));
 }

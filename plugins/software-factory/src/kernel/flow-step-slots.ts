@@ -1,6 +1,6 @@
-/** Script and agent semaphore slots for one flow step, including its store lease. */
+/** Script and agent leases for one flow step, held from the machine-wide store. */
 import { MutableLeaseHolder, runInLeaseHolder } from "../core/lease-context.js";
-import type { Release } from "../core/semaphores-types.js";
+import type { Lease } from "../core/lease-store-types.js";
 import type {
   AgentGate,
   AgentLease,
@@ -11,15 +11,16 @@ import type {
 import { acquireScriptLease, endedByStop } from "./turn-leases.js";
 import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import {
-  acquireAgentSlot,
   invalidateAgentGate,
   releaseAgentGate,
+  tryAcquireAgentSlot,
+  waitingAgentSlot,
 } from "./turn-slots.js";
 import type { FlowStep, KernelRuntime } from "./types.js";
 
 export class StepSlots {
-  /** The pre-turn's bare local slot, or after `holdScript` the slot plus its lease. */
-  private script?: Release;
+  /** The dispatch-admitted script lease, or after `holdScript` the script lease held. */
+  private script?: Lease;
   private leased = false;
   private readonly leaseHolder = new MutableLeaseHolder();
   private lease?: AgentSlotLease;
@@ -31,7 +32,7 @@ export class StepSlots {
     private readonly runtime: KernelRuntime,
     private readonly stepSemaphores: FlowStep["semaphores"],
     private readonly notify?: () => void,
-    initialScript?: Release,
+    initialScript?: Lease,
     agentGate?: AgentGate,
     agentTicket?: number,
     agentLease?: AgentLease,
@@ -50,20 +51,21 @@ export class StepSlots {
   /** `untilStop` is the pre-turn wait, which a STOP file ends; a settled turn's wait must not end. */
   async holdScript(untilStop = false): Promise<void> {
     if (this.leased) return;
-    const local = this.script; // acquireScriptLease releases the slot itself when it fails.
+    let lease = this.script;
     this.script = undefined;
-    const acquire = (signal?: AbortSignal) =>
-      acquireScriptLease(
-        this.runtime,
-        { ...this.options, ...(signal ? { signal } : {}) },
-        local,
-      );
-    const hold = untilStop
-      ? await endedByStop(this.runtime, this.options.signal, acquire)
-      : await acquire(this.options.signal);
-    this.script = hold.release;
+    if (lease === undefined) {
+      const acquire = (signal?: AbortSignal) =>
+        acquireScriptLease(this.runtime, {
+          ...this.options,
+          ...(signal !== undefined ? { signal } : {}),
+        });
+      lease = untilStop
+        ? await endedByStop(this.runtime, this.options.signal, acquire)
+        : await acquire(this.options.signal);
+    }
+    this.script = lease;
     this.leased = true;
-    this.leaseHolder.set(hold.lease);
+    this.leaseHolder.set(lease);
   }
 
   async enterAgent(
@@ -72,13 +74,22 @@ export class StepSlots {
   ): Promise<boolean> {
     if (target.tiers.length === 0) return true;
     this.releaseScript();
-    const lease = await acquireAgentSlot(
+    const immediate = await tryAcquireAgentSlot(
       this.runtime,
       target,
       this.stepSemaphores,
+      this.options,
       this.notify,
     );
-    if (lease === undefined) return false;
+    const lease =
+      immediate ??
+      waitingAgentSlot(
+        this.runtime,
+        target,
+        this.stepSemaphores,
+        this.options,
+        this.notify,
+      );
     releaseAgentGate(this.agentGate, this.agentTicket);
     this.agentTicket = undefined;
     this.lease = lease;
@@ -91,12 +102,25 @@ export class StepSlots {
     return true;
   }
 
-  tryUseTier(tier: ResolvedTier): boolean {
-    return this.lease === undefined || this.lease.tryUseTier(tier);
+  async tryUseTier(
+    tier: ResolvedTier,
+    options?: TurnLeaseOptions,
+  ): Promise<boolean> {
+    return this.lease === undefined
+      ? true
+      : this.lease.tryUseTier(tier, options);
   }
 
-  async useTier(tier: ResolvedTier, signal?: AbortSignal): Promise<void> {
-    await this.lease?.useTier(tier, signal);
+  async useTier(
+    tier: ResolvedTier,
+    signal?: AbortSignal,
+    options?: TurnLeaseOptions,
+  ): Promise<void> {
+    await this.lease?.useTier(tier, signal, options);
+  }
+
+  currentLease(): Lease | undefined {
+    return this.lease?.currentLease();
   }
 
   async enterScript(): Promise<void> {
@@ -121,7 +145,7 @@ export class StepSlots {
     this.leaseHolder.set(undefined);
     if (release === undefined) return;
     try {
-      release();
+      release.releaseSync();
     } finally {
       if (notify) this.notify?.();
     }

@@ -3,7 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+} from "../../src/core/lease-store.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -13,8 +16,10 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
+import { leaseHeldCount } from "../helpers/lease-holds.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
@@ -66,18 +71,20 @@ function registerOneNamePerTurn(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const dbPath = path.join(repo.dir, "leases.sqlite");
       const held: number[] = [];
       harness.script(
         (req, ctx) => {
-          held.push(semaphoresFor(runtime.configs).held(SHARED));
+          held.push(leaseHeldCount(dbPath, SHARED));
           ctx.writeOutcome(outcome({ summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
       );
-      await writeTask(runtime, task("probe", { type: "fact-finder" }));
-
-      await runDispatch(runtime, { iteration: 1 });
+      await withLeaseDb(dbPath, async () => {
+        await writeTask(runtime, task("probe", { type: "fact-finder" }));
+        await runDispatch(runtime, { iteration: 1 });
+      });
 
       // The step, the subscription and the harness all name `shared`; the
       // turn takes one count, not three, or max 1 would have blocked it.
@@ -107,13 +114,13 @@ function registerDistinctSourcesPerTurn(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const semaphores = semaphoresFor(runtime.configs);
+      const dbPath = path.join(repo.dir, "leases.sqlite");
       const heldDuringTurn: Record<string, number>[] = [];
       harness.script(
         (req, ctx) => {
           heldDuringTurn.push(
             Object.fromEntries(
-              names.map((name) => [name, semaphores.held(name)]),
+              names.map((name) => [name, leaseHeldCount(dbPath, name)]),
             ),
           );
           ctx.writeOutcome(outcome({ summary: "fact found" }));
@@ -121,9 +128,10 @@ function registerDistinctSourcesPerTurn(): void {
         },
         { when: whenTurn({ step: "implement" }) },
       );
-      await writeTask(runtime, task("probe", { type: "fact-finder" }));
-
-      await runDispatch(runtime, { iteration: 1 });
+      await withLeaseDb(dbPath, async () => {
+        await writeTask(runtime, task("probe", { type: "fact-finder" }));
+        await runDispatch(runtime, { iteration: 1 });
+      });
 
       expect(heldDuringTurn).toEqual([
         {
@@ -133,9 +141,7 @@ function registerDistinctSourcesPerTurn(): void {
           "harness-sem": 1,
         },
       ]);
-      for (const name of names) {
-        expect(semaphores.held(name)).toBe(0);
-      }
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -158,9 +164,10 @@ function registerGateTurnOverlap(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const dbPath = path.join(repo.dir, "leases.sqlite");
       const held: number[] = [];
       harness.script(async (req, ctx) => {
-        held.push(semaphoresFor(runtime.configs).held(SHARED));
+        held.push(leaseHeldCount(dbPath, SHARED));
         fs.appendFileSync(log, "turn-start\n");
         await new Promise((resolve) => setTimeout(resolve, 250));
         ctx.writeOutcome(
@@ -172,22 +179,25 @@ function registerGateTurnOverlap(): void {
         return fakeTurnResult(req);
       });
 
-      const turn = runAgentTurn(runtime, {
-        target: resolveTurn(runtime, "implementer", "implementer"),
-        cwd: repo.dir,
-        meta: { iteration: 1, slug: "live", step: "implement", round: 1 },
-        vars: IMPLEMENTER_VARS,
-        expectation: "any",
-        semaphores: [SHARED],
-      });
-      await waitFor(
-        () =>
-          fs.existsSync(log) &&
-          fs.readFileSync(log, "utf8").includes("turn-start"),
-      );
+      const checks = await withLeaseDb(dbPath, async () => {
+        const turn = runAgentTurn(runtime, {
+          target: resolveTurn(runtime, "implementer", "implementer"),
+          cwd: repo.dir,
+          meta: { iteration: 1, slug: "live", step: "implement", round: 1 },
+          vars: IMPLEMENTER_VARS,
+          expectation: "any",
+          semaphores: [SHARED],
+        });
+        await waitFor(
+          () =>
+            fs.existsSync(log) &&
+            fs.readFileSync(log, "utf8").includes("turn-start"),
+        );
 
-      const checks = await runGates(runtime, repo.dir);
-      await turn;
+        const checks = await runGates(runtime, repo.dir);
+        await turn;
+        return checks;
+      });
 
       expect(checks.map((check) => check.ok)).toEqual([true]);
       expect(held).toEqual([1]);
@@ -231,8 +241,15 @@ function registerFallbackTier(): void {
         fake: primary,
         "fake-b": fallback,
       });
-      const semaphores = semaphoresFor(runtime.configs);
-      const holdPrimary = semaphores.tryAcquire(["primary"]);
+      const dbPath = path.join(repo.dir, "leases.sqlite");
+      const holdPrimary = await acquireLease(
+        {
+          semaphores: [{ name: "primary", max: 1, declaredIn: "run.yaml" }],
+          priority: 0,
+          waitLimitMs: 5000,
+        },
+        { dbPath },
+      );
       expect(holdPrimary).toBeDefined();
       try {
         fallback.script((req, ctx) => {
@@ -243,15 +260,17 @@ function registerFallbackTier(): void {
           );
           return fakeTurnResult(req);
         });
-        await writeTask(runtime, task("probe", { type: "fact-finder" }));
+        await withLeaseDb(dbPath, async () => {
+          await writeTask(runtime, task("probe", { type: "fact-finder" }));
 
-        await runDispatch(runtime, { iteration: 1 });
+          await runDispatch(runtime, { iteration: 1 });
 
-        expect(primary.calls).toHaveLength(0);
-        expect(fallback.calls).toHaveLength(1);
-        expect(semaphores.held("secondary")).toBe(0);
+          expect(primary.calls).toHaveLength(0);
+          expect(fallback.calls).toHaveLength(1);
+          expect(leaseHeldCount(dbPath, "secondary")).toBe(0);
+        });
       } finally {
-        holdPrimary?.();
+        await holdPrimary.release();
       }
     } finally {
       cleanupFlowRepo(repo);
@@ -341,7 +360,7 @@ function expectedCpus(max: number): string {
 
 function registerGateAdmission(): void {
   it("shares CPUs by the largest max among held semaphores and skips empty holds", () => {
-    const semaphores = new Semaphores([
+    const semaphores = semaphoreLimits([
       { name: TESTS_GATE, max: 2 },
       { name: "lint-gate", max: 4 },
     ]);
@@ -436,7 +455,7 @@ function registerGateAdmission(): void {
     const saved = process.env[GATE_CPUS_ENV];
     process.env[GATE_CPUS_ENV] = "3";
     try {
-      const semaphores = new Semaphores([{ name: TESTS_GATE, max: 2 }]);
+      const semaphores = semaphoreLimits([{ name: TESTS_GATE, max: 2 }]);
       const plain = await runDeclaredGate(
         dir,
         {

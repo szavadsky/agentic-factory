@@ -11,12 +11,13 @@ import {
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import {
   GATE_SEMAPHORE_TIER,
   TURN_SEMAPHORE_TIER,
 } from "../../src/core/semaphores-types.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
+import { leaseHeldCount } from "../helpers/lease-holds.js";
 import {
   readLine,
   spawnBun,
@@ -42,12 +43,6 @@ function makeTempDir(prefix = "lease-nested-"): string {
 
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-function countHeld(dbPath: string, name: string): number {
-  return readLeaseStoreStatus({ dbPath }).holds.filter((hold) =>
-    hold.semaphores.some((sem) => sem.name === name),
-  ).length;
 }
 
 /** Writes a tiny script that leases `names` against `dbPath` and prints JSON summary. */
@@ -126,7 +121,7 @@ describe("nested lease recognition through token, ancestry and container mount",
     const dir = makeTempDir();
     const dbPath = path.join(dir, "leases.sqlite");
     const script = writeLeaseScript(dir, "child.ts", dbPath, ["solo"]);
-    const sems = new Semaphores([{ name: "solo", max: 1 }]);
+    const sems = semaphoreLimits([{ name: "solo", max: 1 }]);
 
     const { check, res } = await withLeaseDb(dbPath, () =>
       runDeclaredGate(
@@ -164,7 +159,7 @@ describe("nested lease recognition through token, ancestry and container mount",
       const dir = makeTempDir();
       const dbPath = path.join(dir, "leases.sqlite");
       const script = writeLeaseScript(dir, "cleared.ts", dbPath, ["solo"]);
-      const sems = new Semaphores([{ name: "solo", max: 1 }]);
+      const sems = semaphoreLimits([{ name: "solo", max: 1 }]);
 
       const { check, res } = await withLeaseDb(dbPath, () =>
         runDeclaredGate(
@@ -205,7 +200,7 @@ describe("nested lease recognition through token, ancestry and container mount",
       const dir = makeTempDir();
       const dbPath = path.join(dir, "leases.sqlite");
       const script = writeLeaseScript(dir, "container.ts", dbPath, ["solo"]);
-      const sems = new Semaphores([{ name: "solo", max: 1 }]);
+      const sems = semaphoreLimits([{ name: "solo", max: 1 }]);
       const hostPidNs = fs.readlinkSync("/proc/self/ns/pid");
 
       const command = [
@@ -333,7 +328,7 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
       "nested lease waiting only on gate",
     );
     expect(nestedGranted).toBe(false);
-    expect(countHeld(dbPath, "turn")).toBe(1);
+    expect(leaseHeldCount(dbPath, "turn")).toBe(1);
     const waitingRow = readLeaseStoreStatus({ dbPath }).waiting[0]!;
     expect(waitingRow.semaphores.map((s) => s.name)).toEqual(["gate"]);
 
@@ -343,15 +338,15 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
     expect(nested.nested).toBe(true);
     expect(nested.coveredSemaphores.map((s) => s.name)).toEqual(["turn"]);
     expect(nested.semaphores.map((s) => s.name)).toEqual(["gate"]);
-    expect(countHeld(dbPath, "turn")).toBe(1);
-    expect(countHeld(dbPath, "gate")).toBe(1);
+    expect(leaseHeldCount(dbPath, "turn")).toBe(1);
+    expect(leaseHeldCount(dbPath, "gate")).toBe(1);
 
     await nested.release();
-    expect(countHeld(dbPath, "turn")).toBe(1);
-    expect(countHeld(dbPath, "gate")).toBe(0);
+    expect(leaseHeldCount(dbPath, "turn")).toBe(1);
+    expect(leaseHeldCount(dbPath, "gate")).toBe(0);
 
     await outer.release();
-    expect(countHeld(dbPath, "turn")).toBe(0);
+    expect(leaseHeldCount(dbPath, "turn")).toBe(0);
     expect(outer.leaseFile).toBeDefined();
     expect(fs.existsSync(outer.leaseFile!)).toBe(false);
   });
@@ -366,7 +361,7 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
       const scriptA = writeLeaseScript(dir, "a.ts", dbPath, ["sem-b"], 150, {
         tier: 10,
       });
-      const sems = new Semaphores([
+      const sems = semaphoreLimits([
         { name: "sem-a", max: 1 },
         { name: "sem-b", max: 1 },
       ]);

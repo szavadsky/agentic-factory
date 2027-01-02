@@ -91,6 +91,7 @@ async function retryRefusedResume(
   const retry = await runTierCall(
     runtime,
     spec,
+    chain.slots,
     tier,
     call,
     askFor(chain.ask, false, fallbackNote(runtime.prompts), true),
@@ -139,6 +140,7 @@ export async function runLeg(
     const first = await runTierCall(
       runtime,
       spec,
+      chain.slots,
       tier,
       gate.call,
       selected,

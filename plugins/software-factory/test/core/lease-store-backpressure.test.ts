@@ -9,6 +9,7 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import type { Lease, LeaseRequest } from "../../src/core/lease-store-types.js";
+import { leaseHeldCount } from "../helpers/lease-holds.js";
 import { readLine, spawnBun, waitFor } from "../helpers/lease-process.js";
 
 const STORE_MODULE = path.resolve(
@@ -61,12 +62,6 @@ function workerScript(input: {
 
 function countWaiting(dbPath: string, semaphore: string): number {
   return readLeaseStoreStatus({ dbPath }).waiting.filter((entry) =>
-    entry.semaphores.some((sem) => sem.name === semaphore),
-  ).length;
-}
-
-function countHeld(dbPath: string, semaphore: string): number {
-  return readLeaseStoreStatus({ dbPath }).holds.filter((entry) =>
     entry.semaphores.some((sem) => sem.name === semaphore),
   ).length;
 }
@@ -235,7 +230,7 @@ describe("lease store backpressure across processes", () => {
       () => (countWaiting(dbPath, "tasks") === 1 ? true : undefined),
       "first task slowed by queued gates",
     );
-    expect(countHeld(dbPath, "tasks")).toBe(1);
+    expect(leaseHeldCount(dbPath, "tasks")).toBe(1);
     expect(
       readLeaseStoreStatus({ dbPath }).holds.some((h) => h.id === running.id),
     ).toBe(true);
@@ -264,7 +259,7 @@ describe("lease store backpressure across processes", () => {
     );
     // Queued gates dropped 3 -> 2, still above releaseAt 1: pressure stays on.
     expect(countWaiting(dbPath, "tasks")).toBe(1);
-    expect(countHeld(dbPath, "tasks")).toBe(1);
+    expect(leaseHeldCount(dbPath, "tasks")).toBe(1);
 
     await stopChild(gates[0]!);
     await readLine(
@@ -273,7 +268,7 @@ describe("lease store backpressure across processes", () => {
     );
     // Queued gates dropped 2 -> 1, hitting releaseAt: pressure clears.
     await readLine(second.stdout as ReadableStream<Uint8Array>, "HELD:task-2");
-    expect(countHeld(dbPath, "tasks")).toBe(2);
+    expect(leaseHeldCount(dbPath, "tasks")).toBe(2);
 
     await Promise.all([stopChild(first), stopChild(second)]);
     await stopChild(gates[1]!);
@@ -398,7 +393,7 @@ describe("lease store backpressure across processes", () => {
       dbPath,
       pollMs: 10,
     });
-    expect(countHeld(dbPath, "gates")).toBe(2);
+    expect(leaseHeldCount(dbPath, "gates")).toBe(2);
     expect(countWaiting(dbPath, "gates")).toBe(1);
 
     // Still below triggerAt 2, so tasks remain unthrottled.
@@ -406,7 +401,7 @@ describe("lease store backpressure across processes", () => {
       dbPath,
       pollMs: 10,
     });
-    expect(countHeld(dbPath, "tasks")).toBe(2);
+    expect(leaseHeldCount(dbPath, "tasks")).toBe(2);
 
     abort.abort();
     await expect(blockedGate).rejects.toBeInstanceOf(LeaseAbortedError);

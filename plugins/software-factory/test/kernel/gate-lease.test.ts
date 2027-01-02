@@ -14,7 +14,7 @@ import {
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -198,16 +198,16 @@ describe("gate lease requests", () => {
     expect(gateCpuShare({ cores: 0, cpuPercent: 0 }, 8)).toBeUndefined();
     expect(gateCpuShare({ cores: 0, cpuPercent: 50 }, 8)).toBe(4);
     expect(gateCpuShare({ memoryMb: 512 }, 8)).toBeUndefined();
-    expect(gateCpusEnv([], new Semaphores([]), { cores: 3 })).toEqual({
+    expect(gateCpusEnv([], semaphoreLimits([]), { cores: 3 })).toEqual({
       [GATE_CPUS_ENV]: "3",
     });
-    expect(gateCpusEnv([], new Semaphores([]), { cores: 2.5 })).toEqual({
+    expect(gateCpusEnv([], semaphoreLimits([]), { cores: 2.5 })).toEqual({
       [GATE_CPUS_ENV]: "2",
     });
     expect(
       gateCpusEnv(
         ["gate-sem"],
-        new Semaphores([{ name: "gate-sem", max: 1 }]),
+        semaphoreLimits([{ name: "gate-sem", max: 1 }]),
         { memoryMb: 1 },
       ),
     ).toEqual({
@@ -360,7 +360,7 @@ describe("gate lease requests", () => {
         const running = runDeclaredGate(
           root,
           gate,
-          new Semaphores([{ name: "gate-sem", max: 1 }]),
+          semaphoreLimits([{ name: "gate-sem", max: 1 }]),
         );
         const holds = await waitFor(
           () => {

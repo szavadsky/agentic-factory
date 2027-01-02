@@ -10,7 +10,7 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -457,7 +457,7 @@ await lease.release();
           semaphores: ["gate"],
           timeoutSec: 10,
         },
-        new Semaphores([{ name: "gate", max: 1 }]),
+        semaphoreLimits([{ name: "gate", max: 1 }]),
         undefined,
         undefined,
         undefined,

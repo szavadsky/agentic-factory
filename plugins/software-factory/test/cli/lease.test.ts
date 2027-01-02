@@ -22,6 +22,7 @@ import {
   writeInput,
 } from "../helpers/lease-cli.js";
 import { readLine, waitFor } from "../helpers/lease-process.js";
+import { startContinuousLeaseProbe } from "../helpers/lease-continuous-probe.js";
 
 async function waitForLifetimeBind(
   dbPath: string,
@@ -345,7 +346,7 @@ describe("factory lease run command death", () => {
       const commandPid = Number(line.slice("READY:".length));
       try {
         const hold = readLeaseStoreStatus({ dbPath }).holds[0]!;
-        expect(hold.ownerPid).toBe(cli.pid);
+        expect(hold.ownerPid).toBe(commandPid);
         await waitForLifetimeBind(dbPath, hold.id, commandPid);
         cli.kill("SIGKILL");
         await cli.exited;
@@ -438,6 +439,10 @@ describe("factory lease run command death", () => {
             )
             .run("stale-start", hold.id, commandPid);
           expect(changed.changes).toBe(1);
+          const changedOwner = db
+            .query("UPDATE leases SET owner_start_time = ? WHERE id = ?")
+            .run("stale-start", hold.id);
+          expect(changedOwner.changes).toBe(1);
         } finally {
           db.close();
         }
@@ -504,6 +509,63 @@ describe("factory lease run command death", () => {
       );
       expect(result.code).not.toBe(0);
       expect(fs.existsSync(marker)).toBe(false);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    },
+  );
+
+  it.skipIf(IS_WIN)(
+    "keeps the lease held while draining descendants after the command exits",
+    async () => {
+      const dir = makeTempDir(tempDirs);
+      const dbPath = path.join(dir, "leases.sqlite");
+      const pidFile = path.join(dir, "descendant.pid");
+      const shellPidFile = path.join(dir, "shell.pid");
+      const gateFile = path.join(dir, "gate");
+      const cmd =
+        `trap '' TERM; sleep 60 & echo $! > ${JSON.stringify(pidFile)}; ` +
+        `echo $$ > ${JSON.stringify(shellPidFile)}; ` +
+        `while [ ! -e ${JSON.stringify(gateFile)} ]; do sleep 0.02; done; exit 0`;
+      const cli = runFactory(
+        ["lease", "run", "--semaphore", "drain=1", "--", "sh", "-c", cmd],
+        dbPath,
+        spawned,
+      );
+      await waitFor(
+        () =>
+          fs.existsSync(pidFile) && fs.existsSync(shellPidFile)
+            ? true
+            : undefined,
+        "pid files",
+      );
+      const descendantPid = Number(fs.readFileSync(pidFile, "utf8").trim());
+      const shellPid = Number(fs.readFileSync(shellPidFile, "utf8").trim());
+      expect(descendantPid).toBeGreaterThan(0);
+      expect(shellPid).toBeGreaterThan(0);
+      await waitFor(
+        () => (hostOs().isProcessAlive(shellPid) ? true : undefined),
+        "command waiting before exit",
+      );
+      expect(hostOs().isProcessAlive(descendantPid)).toBe(true);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(1);
+      const probe = startContinuousLeaseProbe(dbPath, "drain", descendantPid);
+      try {
+        await waitFor(
+          () => (probe.attempts() >= 5 ? true : undefined),
+          "continuous lease probe attempts",
+        );
+        const attemptsBeforeExit = probe.attempts();
+        fs.writeFileSync(gateFile, "");
+        expect(await cli.exited).toBe(0);
+        await probe.stop();
+        expect(probe.attempts()).toBeGreaterThan(attemptsBeforeExit);
+        expect(probe.leaked()).toBe(false);
+      } finally {
+        await probe.stop();
+      }
+      await waitFor(
+        () => (hostOs().isProcessAlive(descendantPid) ? undefined : true),
+        "descendant gone",
+      );
       expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
     },
   );
