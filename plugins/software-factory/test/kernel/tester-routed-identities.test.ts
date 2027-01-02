@@ -184,19 +184,27 @@ function usableTester(r: StepRecord): boolean {
 const finishedTesters = async (goal: E2EGoal) =>
   recordsOf(goal).then((records) => records.filter(usableTester));
 
-async function launchTesterNth(goal: E2EGoal, nth: number, reset: () => void) {
+async function launchTesterNth(
+  goal: E2EGoal,
+  nth: number,
+  reset: () => void,
+  expectFile: () => boolean = () => true,
+) {
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       await launchWith(
         goal,
         harnessHolding(async () => {
           await until(async () => (await finishedTesters(goal)).length === nth);
+          // The steer posts after the record settles; hold the launch open
+          // until its file lands so reads after return are safe.
+          await until(expectFile);
         }),
       );
     } catch {
       // A tester killed by load ends its launch infra; retry below decides.
     }
-    if ((await finishedTesters(goal)).length >= nth) return;
+    if ((await finishedTesters(goal)).length >= nth && expectFile()) return;
     reset();
   }
   throw new Error(`tester ${nth} never routed findings`);
@@ -448,14 +456,21 @@ describe("frozen tester routed identities", () => {
             removeTreeSync(path.join(goal.goalDir, GATE_LEDGER_FILE));
           } else fs.writeFileSync(counter, "1");
         };
-        await launchTesterNth(goal, 1, resetFor(1));
+        await launchTesterNth(
+          goal,
+          1,
+          resetFor(1),
+          () => inbox(goal).length >= 1,
+        );
         expect(inbox(goal)[0]).toBeDefined();
         const firstFile = inbox(goal)[0]!;
         const firstText = fs.readFileSync(
           path.join(goal.goalDir, "mailbox/inbox", firstFile),
           "utf8",
         );
-        await launchTesterNth(goal, 2, resetFor(2));
+        await launchTesterNth(goal, 2, resetFor(2), () =>
+          inbox(goal).some((file) => file !== firstFile),
+        );
         const [first, second] = await finishedTesters(goal);
         const firstFindings = fingerprintsOf(first!.checks![0]!);
         const secondFindings = fingerprintsOf(second!.checks![0]!);
