@@ -145,7 +145,7 @@ function parseOpenTasks(
 }
 
 /** A concern's text as the PM reads it: without the records root, where one is known. */
-function concernPresenter({
+export function concernPresenter({
   configs,
   paths: { recordsRoot },
 }: StepEnv): (text: string) => string {

@@ -2,11 +2,13 @@
 
 import { LAUNCH_FOLDER_TEMPLATE } from "./agent/launch-folder-ask.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
+import { TECH_LEAD_REVIEW_PROMPT } from "./steps.js";
 
 /** Kernel turn prompts the runtime selects by code, not by a config prompt key. */
 export const KERNEL_TURN_PROMPTS: readonly string[] = [
   "stopped-task-settler",
   FRONT_TYPE_PROMPT,
+  TECH_LEAD_REVIEW_PROMPT,
 ];
 
 /** Message templates the kernel renders itself, by bare name. */

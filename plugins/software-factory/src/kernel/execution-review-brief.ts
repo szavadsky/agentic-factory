@@ -1,10 +1,10 @@
 /** The prepared brief of one execution review turn. */
 
+import { activeEpics, pendingCall } from "./architect-call.js";
 import { formatCause } from "./cause.js";
 import { deriveConcerns } from "./concern-dispositions.js";
 import { heldByConcern } from "./context-pack/misc.js";
 import {
-  isCompletedExecutionReview,
   lastCompletedExecutionReview,
   lastLookSeq,
 } from "./execution-review-records.js";
@@ -22,7 +22,7 @@ import type {
 export interface ExecutionReviewBriefInput {
   records: readonly StepRecord[];
   tasks: readonly TaskFile[];
-  state: Pick<State, "tasks">;
+  state: Pick<State, "tasks" | "epics">;
   holds?: readonly Hold[];
   flows?: Readonly<Record<string, FlowDefinition>>;
 }
@@ -178,27 +178,13 @@ function lastReviewLines(records: readonly StepRecord[]): string[] {
   return lines.length > 0 ? lines : ["none"];
 }
 
-function standingCallLines(records: readonly StepRecord[]): string[] {
-  const architect = [...records]
-    .filter(
-      (rec) =>
-        rec.actor === "agent" &&
-        rec.step === "architect" &&
-        rec.endedAt !== undefined,
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1);
-  const review = [...records]
-    .filter(
-      (rec) =>
-        isCompletedExecutionReview(rec) &&
-        (architect === undefined || rec.seq > architect.seq),
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1);
-  const result = review?.outcome?.executionReview;
-  if (!result || result.consult === "none") return ["none"];
-  return [`- consult: ${result.consult} — ${result.ask ?? ""}`];
+function standingCallLines(
+  records: readonly StepRecord[],
+  state: Pick<State, "tasks" | "epics">,
+): string[] {
+  const call = pendingCall(records, activeEpics(state));
+  if (!call) return ["none"];
+  return [`- consult: ${call.mode} — ${call.ask}`];
 }
 
 /** Builds the review brief the tech lead reads as `execution_review`. */
@@ -245,7 +231,7 @@ export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
     ...lastReviewLines(records),
     "",
     "## Standing call for the architect",
-    ...standingCallLines(records),
+    ...standingCallLines(records, input.state),
   ];
   return lines.join("\n");
 }

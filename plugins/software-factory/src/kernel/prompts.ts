@@ -268,7 +268,6 @@ export function promptLibraryForLayers(
     outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
     task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
     tiers: tierNamesVar(aliases),
-    tech_lead_job: "",
     queue_dir: "",
     concern_history_path: "",
     execution_review: "",

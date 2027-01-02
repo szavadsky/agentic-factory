@@ -464,12 +464,12 @@
                   "type": "string",
                   "minLength": 1
                 },
-                "description": "a `new` follow-up's cited concern keys from the checker's brief; absent for every other kind"
+                "description": "a `new` follow-up's cited concern keys from the tech lead's brief; absent for every other kind"
               },
               "reason": {
                 "type": "string",
                 "minLength": 1,
-                "description": "why the follow-up is needed"
+                "description": "what changes and why, in words the PM can copy into the task: the problem, its boundary, the trap"
               }
             },
             "required": [
@@ -488,7 +488,7 @@
               "id": {
                 "type": "string",
                 "minLength": 1,
-                "description": "the concern's id from the checker's brief"
+                "description": "the concern's id from the tech lead's brief"
               },
               "action": {
                 "type": "string",
@@ -499,7 +499,7 @@
                   "dismiss",
                   "architect"
                 ],
-                "description": "`resolve` — the checker's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason"
+                "description": "`resolve` — the tech lead's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason"
               },
               "slug": {
                 "type": "string",
@@ -518,7 +518,7 @@
               "reason"
             ]
           },
-          "description": "one entry per listed concern the checker judges; omit the rest — a listed item left out stays open for a later check or the PM"
+          "description": "one entry per listed concern the tech lead judges; omit the rest — a listed item left out stays open for a later check or the PM"
         },
         "followUpReviews": {
           "type": "array",
@@ -551,13 +551,13 @@
               "reason"
             ]
           },
-          "description": "one entry per waiting PM follow-up task the checker judged; an omitted slug triggers a reminder and counts as not run if still absent"
+          "description": "one entry per waiting PM follow-up task the tech lead judged; an omitted slug triggers a reminder and counts as not run if still absent"
         }
       },
       "required": [
         "verdict"
       ],
-      "description": "plan-checker turns only: the checker's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
+      "description": "plan check only: the tech lead's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
     },
     "executionReview": {
       "type": "object",

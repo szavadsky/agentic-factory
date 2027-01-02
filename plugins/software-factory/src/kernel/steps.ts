@@ -2,6 +2,7 @@
 
 /** Agent step of a tech-lead turn; slug-less, so it stays out of the item's turn count. */
 export const TECH_LEAD_STEP = "techlead";
+export const TECH_LEAD_REVIEW_PROMPT = "tech-lead-review";
 
 /** Script step committing a stall turn's routes; one record per park-decision turn. */
 export const STALL_ROUTES_STEP = "stall-routes";
