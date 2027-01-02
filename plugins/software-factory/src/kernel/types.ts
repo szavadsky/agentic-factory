@@ -37,6 +37,7 @@ export type {
   ConcernId,
   Ending,
   Outcome,
+  ExecutionReview,
   PlanCheck,
   PlanCheckConcern,
   PlanCheckEvidence,

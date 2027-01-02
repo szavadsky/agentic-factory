@@ -117,7 +117,11 @@ function promptsOutcomeExamplesCoverage() {
     const rendered = new Set(
       ROLE_OUTPUTS.flatMap(([p, o]) => {
         const extra =
-          p === "implementer" ? ["cicdConcern", "changeSummary"] : [];
+          p === "implementer"
+            ? ["cicdConcern", "changeSummary"]
+            : p === "tech-lead"
+              ? ["executionReview"]
+              : [];
         return Object.keys(outcomeExamples(p, o, schemaFor(o), extra).primary);
       }),
     );
@@ -390,6 +394,8 @@ function promptsSchemaSkeletonsPart6() {
       "advisory: true",
       "fixes: [c-0123456789]",
       "simpleUpscope: true",
+      "onHold: which store?",
+      "deferred: the goal stands without it",
       "---",
       "",
       "Why: rotate without a re-login.",

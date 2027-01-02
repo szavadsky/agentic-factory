@@ -92,6 +92,8 @@ const summonsSchema = z
     "iteration-done": z.number().int(),
     steer: z.number().int(),
     relaunch: z.number().int(),
+    // Absent in a status file written before the brief consult existed.
+    consult: z.number().int().default(0),
     unknown: z.number().int(),
   })
   .strict();

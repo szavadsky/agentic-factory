@@ -71,6 +71,13 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "planCheck.followUps[].slug": "alpha",
   "planCheck.followUps[].dep": "beta",
   "planCheck.followUps[].reason": "dependency beta is parked",
+  "executionReview.decisions[].slug": "alpha",
+  "executionReview.decisions[].reason": "what two later tasks build on",
+  "executionReview.concerns[].id": "c1",
+  "executionReview.concerns[].slug": "alpha",
+  "executionReview.concerns[].reason": "the change belongs into this task",
+  "executionReview.ask":
+    "keep the reader of old records, or drop it? beta waits for the answer",
   "planReview.technical[].planLine":
     "- `outcome-examples` — render a filled outcome example per step",
   "planReview.technical[].finding":
@@ -103,6 +110,7 @@ const SAMPLE_ENUM: Readonly<Record<string, string>> = {
   "cicdConcern.kind": "failing",
   "packSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
+  "executionReview.consult": "brief",
 };
 
 /**

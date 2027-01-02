@@ -75,10 +75,11 @@ const pmOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict tech-lead outcome: base + planCheck report. */
+/** Strict tech-lead outcome: base + the report of the job asked for. */
 const techLeadOutcomeSchema = baseOutcomeSchema
   .extend({
     planCheck: outcomeRoleFields.planCheck,
+    executionReview: outcomeRoleFields.executionReview,
   })
   .strict();
 

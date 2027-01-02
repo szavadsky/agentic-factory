@@ -536,6 +536,104 @@
       ],
       "description": "plan-checker turns only: the checker's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
     },
+    "executionReview": {
+      "type": "object",
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the task's slug"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "first",
+                  "change",
+                  "hold",
+                  "release",
+                  "add",
+                  "cancel"
+                ],
+                "description": "`first` — starts earlier; `change` — cut, done-when, type, tier or dependency; `hold` — waits for the architect; `release` — no longer on hold; `add` — a new task; `cancel` — an unstarted task nobody needs any more, closed by the kernel without a file"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "one line: the evidence and what it means for the goal; for type and tier, what the work turned out to need"
+              }
+            },
+            "required": [
+              "slug",
+              "decision",
+              "reason"
+            ]
+          },
+          "description": "one entry per delivered task file and per cancelled task; none for what stays as it is"
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the concern's id from `XR`"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "resolve",
+                  "dismiss",
+                  "architect"
+                ],
+                "description": "`task` — a delivered task does the work, naming its slug; `resolve` — what landed already answers it; `dismiss` — not real, or of no use to the goal; `architect` — he decides at his next consult"
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the slug of the task that does the work; absent for every other action"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "one line: why this action answers the concern"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "reason"
+            ]
+          },
+          "description": "one entry per concern he decides; a listed one left out stays open and comes back"
+        },
+        "consult": {
+          "type": "string",
+          "enum": [
+            "none",
+            "brief",
+            "full"
+          ],
+          "description": "how much of the architect is needed once nothing else can start: `none`; `brief` — he settles the questions on hold and those in `ask`, nothing else; `full` — concerns put the plan itself in question"
+        },
+        "ask": {
+          "type": "string",
+          "minLength": 1,
+          "description": "with `brief` or `full`: each decision needed, the options you see with their consequences, the evidence by path, and the work that waits"
+        }
+      },
+      "required": [
+        "consult"
+      ],
+      "description": "the tech lead's review only: the reasons for the delivered task files, his decisions on concerns, and the call for the architect"
+    },
     "planReview": {
       "type": "object",
       "properties": {

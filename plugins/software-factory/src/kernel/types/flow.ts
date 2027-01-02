@@ -99,7 +99,8 @@ interface PromptSpec extends RepairSpec {
 
 /**
  * Why a boundary consult ran: a fresh start, prior concerns, a finished
- * iteration, a steer, or a relaunch after an interrupt.
+ * iteration, a steer, a relaunch after an interrupt, or the tech lead's call
+ * for a brief consult.
  */
 export const ARCHITECT_REASONS = [
   "initial",
@@ -107,6 +108,7 @@ export const ARCHITECT_REASONS = [
   "iteration-done",
   "steer",
   "relaunch",
+  "consult",
 ] as const;
 export type ArchitectReason = (typeof ARCHITECT_REASONS)[number];
 

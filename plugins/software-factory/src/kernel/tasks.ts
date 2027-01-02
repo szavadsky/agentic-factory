@@ -56,6 +56,8 @@ export const taskFrontmatterSchema = z
     advisory: z.boolean().optional(),
     fixes: fixesSchema,
     simpleUpscope: z.boolean().optional(),
+    onHold: z.string().trim().min(1).optional(),
+    deferred: z.string().trim().min(1).optional(),
   })
   .strict();
 
@@ -103,6 +105,8 @@ export const frontmatterTypeWording: Record<string, string> = {
   turnMinutes: "a positive number",
   advisory: "a boolean",
   simpleUpscope: "a boolean",
+  onHold: "a non-empty string",
+  deferred: "a non-empty string",
 };
 
 /**

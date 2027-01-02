@@ -423,7 +423,8 @@
         "concerns",
         "iteration-done",
         "steer",
-        "relaunch"
+        "relaunch",
+        "consult"
       ]
     },
     "planCheckOrigin": {
@@ -433,7 +434,8 @@
         "boundary",
         "forced",
         "item-reject",
-        "follow-up-review"
+        "follow-up-review",
+        "execution-review"
       ]
     },
     "followUpReviewSlugs": {
@@ -1655,6 +1657,92 @@
           },
           "required": [
             "verdict"
+          ]
+        },
+        "executionReview": {
+          "type": "object",
+          "properties": {
+            "decisions": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "decision": {
+                    "type": "string",
+                    "enum": [
+                      "first",
+                      "change",
+                      "hold",
+                      "release",
+                      "add",
+                      "cancel"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "slug",
+                  "decision",
+                  "reason"
+                ]
+              }
+            },
+            "concerns": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "task",
+                      "resolve",
+                      "dismiss",
+                      "architect"
+                    ]
+                  },
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "id",
+                  "action",
+                  "reason"
+                ]
+              }
+            },
+            "consult": {
+              "type": "string",
+              "enum": [
+                "none",
+                "brief",
+                "full"
+              ]
+            },
+            "ask": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "consult"
           ]
         },
         "planReview": {

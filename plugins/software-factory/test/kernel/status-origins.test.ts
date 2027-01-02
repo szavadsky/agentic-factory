@@ -120,6 +120,7 @@ describe("status origins and summons", () => {
       "iteration-done": 1,
       steer: 1,
       relaunch: 1,
+      consult: 0,
       unknown: 2,
     });
     const json = JSON.parse(JSON.stringify(status));
@@ -188,6 +189,7 @@ describe("status origins and summons", () => {
         "iteration-done": 0,
         steer: 0,
         relaunch: 0,
+        consult: 0,
         unknown: 1,
       });
     } finally {

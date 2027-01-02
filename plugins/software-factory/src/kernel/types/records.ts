@@ -89,6 +89,7 @@ export const PLAN_CHECK_ORIGINS = [
   "forced",
   "item-reject",
   "follow-up-review",
+  "execution-review",
 ] as const;
 export type PlanCheckOrigin = (typeof PLAN_CHECK_ORIGINS)[number];
 

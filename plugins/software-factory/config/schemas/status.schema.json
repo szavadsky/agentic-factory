@@ -1175,6 +1175,12 @@
           "minimum": -9007199254740991,
           "maximum": 9007199254740991
         },
+        "consult": {
+          "default": 0,
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+        },
         "unknown": {
           "type": "integer",
           "minimum": -9007199254740991,

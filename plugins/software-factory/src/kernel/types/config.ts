@@ -180,6 +180,25 @@ export interface RepoConfig {
   commitMessageTemplate?: string;
 }
 
+/**
+ * The score of events since the tech lead's last look, and the threshold that
+ * calls him. Each field but `at` is the weight of one such event.
+ */
+export interface ExecutionReviewConfig {
+  /** Score at which the review is due; 0 switches the score off. */
+  at: number;
+  /** A task flow that merged or finished. */
+  ended: number;
+  /** A task flow that parked or ended without landing. */
+  parked: number;
+  /** An upscope or a concern passed to the tech lead. */
+  raised: number;
+  /** A milestone whose last open task ended. */
+  milestone: number;
+  /** A PM turn that derived tasks from a new plan. */
+  derived: number;
+}
+
 export interface ProcessConfig {
   flows: Record<string, FlowDefinition>;
   /**
@@ -210,6 +229,8 @@ export interface ProcessConfig {
   reminders: number;
   /** Task files past which the architect prompt suggests a saga; absent renders no reminder. */
   sagaTaskCount?: number;
+  /** When the tech lead reviews the execution; absent or `at: 0` never calls him by score. */
+  executionReview?: ExecutionReviewConfig;
   /** Wasted turns of one cause across iterations at or above which the pack proposes a spike; defaults to 2. */
   wasteSpikeThreshold?: number;
   calibration?: string;
