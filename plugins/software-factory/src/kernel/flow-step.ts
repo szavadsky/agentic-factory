@@ -139,7 +139,7 @@ async function initialConflict(
   if (isVerdictStep(run.step)) {
     await recordSyncConflict(
       run.runtime,
-      taskMeta(run.task, run.state, run.iteration),
+      taskMeta(run.task, run.state, run.iteration, run.flow),
       pendingPaths(run, conflicts),
     );
     return {};
@@ -157,7 +157,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (run.resolveStep || run.pendingResolve) return undefined;
   if (run.state.syncRetry) return undefined;
   if (!(await branchSyncDue(run.runtime, run.task))) return undefined;
-  const meta = taskMeta(run.task, run.state, run.iteration);
+  const meta = taskMeta(run.task, run.state, run.iteration, run.flow);
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
@@ -227,7 +227,7 @@ async function prepareResolveStage(
     ];
   }
   if (!run.resolveStep) return undefined;
-  const meta = taskMeta(run.task, run.state, run.iteration);
+  const meta = taskMeta(run.task, run.state, run.iteration, run.flow);
   const prepared = await prepareResolve(
     run.runtime,
     run.ensured.path,
@@ -336,10 +336,15 @@ async function chooseSession(
     run.fix,
   );
   if ("cause" in resumed) {
-    await parkTask(runtime, taskMeta(task, state, iteration), resumed.cause, {
-      step: step.id,
-      ...(state.commit ? { commit: state.commit } : {}),
-    });
+    await parkTask(
+      runtime,
+      taskMeta(task, state, iteration, run.flow),
+      resumed.cause,
+      {
+        step: step.id,
+        ...(state.commit ? { commit: state.commit } : {}),
+      },
+    );
     return {};
   }
   run.session = resumed.session;

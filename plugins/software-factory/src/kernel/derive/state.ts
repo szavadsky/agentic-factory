@@ -2,8 +2,8 @@
 
 import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
-import type { reduceTask } from "../derive-task.js";
 import { reviewCancels } from "../execution-review-records.js";
+import { reduceTask } from "./task-reduce.js";
 import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   BUILTIN_INGESTION_IDS,
@@ -106,7 +106,6 @@ export function reduceTasks(
   sorted: readonly StepRecord[],
   flows: Record<string, FlowDefinition>,
   statuses: Map<string, TaskStatus>,
-  reducer: typeof reduceTask,
 ): Map<string, TaskReduction> {
   const reductions = new Map<string, TaskReduction>();
   for (const task of tasks) {
@@ -116,7 +115,7 @@ export function reduceTasks(
         followUpReviewDropInRecord(r, task.slug) !== undefined ||
         reviewCancels(r).some(({ slug }) => slug === task.slug),
     );
-    const reduction = reducer(task, recs, flowFor(task.flow, flows));
+    const reduction = reduceTask(task, recs, flowFor(task.flow, flows));
     reductions.set(task.slug, reduction);
     // Terminal facts are order-independent; readiness is resolved below.
     if (reduction.terminal) statuses.set(task.slug, reduction.terminal.status);
@@ -151,7 +150,6 @@ export function reduceOrphans(
   knownSlugs: ReadonlySet<string>,
   flows: Record<string, FlowDefinition>,
   statuses: Map<string, TaskStatus>,
-  reducer: typeof reduceTask,
 ): OrphanReductions {
   const slugs = new Set<string>();
   for (const rec of sorted) {
@@ -161,7 +159,7 @@ export function reduceOrphans(
   for (const slug of slugs) {
     const recs = sorted.filter((r) => r.slug === slug);
     const standin = standinTask(slug);
-    const reduction = reducer(standin, recs, flowFor(standin.flow, flows));
+    const reduction = reduceTask(standin, recs, flowFor(standin.flow, flows));
     reductions.set(slug, reduction);
     const status = reduction.terminal?.status;
     if (
@@ -179,6 +177,11 @@ function optionalReductionFlags(reduction: TaskReduction): Partial<TaskState> {
   return {
     ...(reduction.resolving ? { resolving: true } : {}),
     ...(reduction.syncRetry ? { syncRetry: true } : {}),
+    ...(reduction.gatesDue ? { gatesDue: true } : {}),
+    ...(reduction.mergeRepair ? { mergeRepair: true } : {}),
+    ...(reduction.emptyFixStreak !== undefined && !reduction.terminal
+      ? { emptyFixStreak: reduction.emptyFixStreak }
+      : {}),
   };
 }
 
@@ -221,6 +224,10 @@ function taskStateFor(
   const parkEvidence = terminal
     ? terminal.parkEvidence
     : reduction.parkEvidence;
+  const heldCause =
+    reduction.hold !== undefined
+      ? makeCause("held", reduction.hold)
+      : undefined;
   const pending = pendingCause(status, hold, waiting);
   return {
     status,
@@ -232,7 +239,12 @@ function taskStateFor(
     ...(hold.deferred !== undefined ? { deferred: hold.deferred } : {}),
     deps: task.deps,
     ...(task.base !== undefined ? { base: task.base } : {}),
-    cause: terminal?.cause ?? reduction.park ?? pending,
+    cause:
+      terminal?.cause ??
+      reduction.park ??
+      reduction.finishCause ??
+      heldCause ??
+      pending,
     turns: reduction.turns,
     started: reduction.started,
     round: reduction.round,
@@ -283,24 +295,30 @@ export function buildTaskStates(
   }
   for (const task of tasks) {
     const reduction = reductions.get(task.slug)!;
-    const terminal = statuses.get(task.slug) !== undefined;
+    const known = statuses.get(task.slug);
+    const terminal = known !== undefined;
     const hold = activeHold(task, reduction, terminal);
+    const heldByReduction = reduction.hold !== undefined;
+    const held =
+      heldByReduction ||
+      hold.onHold !== undefined ||
+      hold.deferred !== undefined;
     // A started task keeps its admission: adding a milestone member re-gates
     // only unstarted dependents.
-    const waiting = terminal
-      ? []
-      : unsatisfiedDeps(
-          task,
-          statuses,
-          continuations,
-          milestones,
-          reduction.started,
-          deferred,
-        );
-    const held = hold.onHold !== undefined || hold.deferred !== undefined;
-    const status: TaskStatus =
-      statuses.get(task.slug) ??
-      (held || waiting.length > 0 ? "pending" : "ready");
+    const waiting =
+      known === undefined && !held
+        ? unsatisfiedDeps(
+            task,
+            statuses,
+            continuations,
+            milestones,
+            reduction.started,
+            deferred,
+          )
+        : [];
+    const status: TaskStatus = heldByReduction
+      ? "pending"
+      : (known ?? (held || waiting.length > 0 ? "pending" : "ready"));
     statuses.set(task.slug, status);
     taskStates[task.slug] = taskStateFor(
       task,

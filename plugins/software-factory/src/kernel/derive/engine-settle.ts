@@ -1,24 +1,23 @@
 /** The stuck step's answer to an open signal. */
-import { makeCause } from "../src/kernel/cause.js";
-import { gateAdjudicationDecision } from "../src/kernel/gate-adjudication.js";
-import { taskOutputKindForStep } from "../src/kernel/output-kind.js";
+import { makeCause } from "../cause.js";
+import { gateAdjudicationDecision } from "../gate-adjudication.js";
+import { recordOutputKind } from "./record-kind.js";
 import {
   isLastStoppedTaskSettlerCall,
   isSyncRefusedEvidence,
-} from "../src/kernel/pending-signal.js";
-import type { StepRecord } from "../src/kernel/types.js";
+} from "../pending-signal.js";
+import type { StepRecord } from "../types.js";
 import {
   answer,
   clearEmptyFix,
-  depart,
   hold,
   parkWith,
   passGate,
   startRound,
   toRepairStep,
-} from "./replay-flow-moves.js";
-import type { Flow, FlowState, Resume } from "./replay-flow-types.js";
-import { ending } from "./replay-flow-verdict.js";
+} from "./engine-moves.js";
+import type { Flow, FlowState, Resume } from "./engine-types.js";
+import { ending } from "./engine-verdict.js";
 
 /** A fresh repair budget for the named red. */
 function grantRepair(flow: Flow, state: FlowState, resume: Resume) {
@@ -76,8 +75,9 @@ export function settle(flow: Flow, state: FlowState, record: StepRecord) {
   const { signal, resume } = raised;
   state.round = Math.max(state.round, record.round);
   state.commit = record.commit ?? state.commit;
-  const kind = taskOutputKindForStep(flow.stuck, undefined, {
+  const kind = recordOutputKind(flow, record, {
     role: "settler",
+    step: flow.stuck,
   });
   if (ending(state, record, kind)) return;
   const decision = kind.decide(record.outcome);
@@ -126,7 +126,6 @@ function approve(
       // Today also lands a red approved with no adjudication at all.
       if (answered) return grantRepair(flow, state, resume);
       if (resume.kind === "checks") {
-        depart(state, record, "CiCdFailureAdjudication");
         return grantRepair(flow, state, resume);
       }
     }

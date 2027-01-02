@@ -51,6 +51,20 @@ async function parkKeptRevision(
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "confirmed the do-not-integrate proposal",
+          changeSummary: "confirm the beta stop",
+          verdict: "approve",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug: "beta", step: "review" }) },
+  );
   scriptStallLeave(harness, ["beta"], undefined, () => runtime);
   runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));

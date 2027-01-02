@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { mergeGateNames } from "../../src/kernel/derive-task-facts.js";
+import { mergeGateNames } from "../../src/kernel/derive/facts.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import type {

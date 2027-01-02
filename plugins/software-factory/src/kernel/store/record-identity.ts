@@ -15,6 +15,8 @@ export const RECORD_IDENTITY_KEYS = [
   "slug",
   "step",
   "prompt",
+  "outputKind",
+  "flowRevision",
   "round",
   "actor",
   "owner",

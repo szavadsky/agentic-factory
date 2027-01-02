@@ -1,6 +1,6 @@
 /** Config-static prompt variables a launch's config fixes before any turn runs. */
 
-import { frontClassTypesVar } from "./front-type.js";
+import { frontClassTypesVar } from "./front-flow.js";
 import type { ConfigBundle } from "./types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 

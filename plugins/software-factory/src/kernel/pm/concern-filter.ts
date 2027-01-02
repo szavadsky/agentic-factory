@@ -6,7 +6,7 @@
  */
 
 import type { DerivedConcern } from "../concern-disposition-types.js";
-import { reduceTask } from "../derive-task.js";
+import { derive } from "../derive.js";
 import { gatingCicdConcerns } from "../dev-gating.js";
 import { bySeq } from "../record-time.js";
 import { agentSteps } from "../review.js";
@@ -121,11 +121,18 @@ export function createPmConcernGate(
     const cached = snapshots.get(slug);
     if (cached) return cached;
     const sorted = (recordsBySlug.get(slug) ?? []).slice().sort(bySeq);
-    const reduction = reduceTask(task, sorted, flow);
+    const derived = derive([task], sorted, { [task.flow]: flow }).tasks[slug];
+    const ended =
+      derived === undefined ||
+      derived.park !== undefined ||
+      derived.status === "merged" ||
+      derived.status === "finished" ||
+      derived.status === "parked" ||
+      derived.status === "cancelled";
     const snapshot: TaskFlowSnapshot = {
       records: sorted,
-      ended: reduction.terminal !== null || reduction.park !== undefined,
-      phase: reduction.phase,
+      ended,
+      phase: derived?.phase ?? "done",
     };
     snapshots.set(slug, snapshot);
     return snapshot;

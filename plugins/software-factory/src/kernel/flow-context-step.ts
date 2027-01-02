@@ -61,29 +61,6 @@ function configuredAlias(
     : undefined;
 }
 
-/**
- * Gates run after a productive turn, immediately before an acceptance step
- * (QA or review, or the end). QA and the reviewer read the already-gated tree.
- * In a DAG flow every productive turn gates: a parallel branch may read the
- * previous branch's tree, so the seam between ready steps is a gate too.
- */
-export function checksDue(flow: FlowDefinition, id: string): boolean {
-  // A target-only settler or conflict/red repair step never enters the normal
-  // sequence; its gates are decided below.
-  if (
-    isStoppedTaskSettlerStep(id, flow) &&
-    !flow.steps.some((step) => step.id === id)
-  )
-    return false;
-  // A conflict or red-gate repair move the tree outside the flow order: the
-  // gates that judge and re-merge it always run after.
-  if (flow.on?.conflict?.id === id || flow.on?.red?.id === id) return true;
-  if (flow.dag === true) return true;
-  const steps = agentSteps(flow);
-  const next = steps[steps.findIndex((s) => s.id === id) + 1];
-  return !next || isAcceptanceStep(next);
-}
-
 export function isFixTurn(
   flow: FlowDefinition,
   state: TaskState,

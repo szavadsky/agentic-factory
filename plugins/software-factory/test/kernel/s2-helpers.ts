@@ -469,5 +469,25 @@ export function scriptSettler(
   register();
 }
 
+/** Binds a reviewer approval confirming a blocked or do-not-integrate proposal. */
+export function scriptConfirmStopping(
+  harness: FakeHarness,
+  slug: string,
+  summary = "confirmed the stopping ending",
+): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome({
+        ...outcome({ summary }),
+        ending: { ending: "integrate" },
+        verdict: "approve",
+        changeSummary: "confirm stopping ending",
+      });
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug, step: "review" }) },
+  );
+}
+
 export { scriptStallJudgedNothing, scriptStallLeave } from "./stall-helpers.js";
 export { whenTurn };

@@ -23,6 +23,14 @@ import {
 import { mergeTask } from "./merge-task.js";
 import type { KeptLandResult } from "./types.js";
 
+const STOPPING_ENDING_CAUSES: ReadonlySet<string> = new Set([
+  "blocked",
+  "moot",
+  "do-not-integrate",
+  "failed",
+  "refused",
+]);
+
 /**
  * A red that already proved itself deterministic on this branch tip: two
  * merge-gate runs since the last productive agent turn failed the same gates.
@@ -124,6 +132,13 @@ async function qualifiesForKeptLand(
   const ended = records.filter((r) => r.slug === task.slug && r.endedAt);
   // A verdict turn's unjudged delta never qualifies its branch for landing.
   if (verdictEdit) return false;
+  // A reviewer confirming a stopping ending agrees with the ending, not landing.
+  const park = ended
+    .filter((record) => record.step === "park")
+    .sort(bySeq)
+    .at(-1);
+  if (park?.cause !== undefined && STOPPING_ENDING_CAUSES.has(park.cause.kind))
+    return false;
   const reviewId = flow.steps.find((step) => step.review)?.id;
   if (reviewId) {
     const latest = ended
@@ -132,6 +147,14 @@ async function qualifiesForKeptLand(
       .at(-1);
     if (!latest || reviewOutput.verdictOf(latest.outcome) !== "approve")
       return false;
+    const stoppedAfterReview = ended.some(
+      (r) =>
+        r.step === "park" &&
+        r.seq > latest.seq &&
+        r.cause !== undefined &&
+        STOPPING_ENDING_CAUSES.has(r.cause.kind),
+    );
+    if (stoppedAfterReview) return false;
     return kernelAdvanceOnly(
       runtime,
       records,

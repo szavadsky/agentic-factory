@@ -355,6 +355,19 @@ export async function parked(
   );
 }
 
+export async function outboxMessages(
+  runtime: KernelRuntime,
+): Promise<string[]> {
+  const messages: string[] = [];
+  for (const file of await runtime.store.mailbox.files("outbox")) {
+    const text = await runtime.store.mailbox.read("outbox", file);
+    if (text !== null) {
+      messages.push(text);
+    }
+  }
+  return messages;
+}
+
 /** The dispatch state one wave end reads, with the flag-on maps empty as dispatch starts them. */
 export function waveDispatchState(
   runtime: KernelRuntime,

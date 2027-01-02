@@ -221,6 +221,7 @@ function syncRecordStart(meta: TaskMeta) {
     round: meta.round,
     revision: meta.revision,
     ...(meta.architect ? { architect: meta.architect } : {}),
+    flowRevision: meta.flowRevision,
   });
 }
 
@@ -267,6 +268,7 @@ export async function recordSyncSetupFailure(
       slug: meta.slug,
       round: meta.round,
       ...(meta.architect ? { architect: meta.architect } : {}),
+      flowRevision: meta.flowRevision,
     }),
     { ok: false, cause: makeCause("setup", detail) },
   );

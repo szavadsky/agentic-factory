@@ -1,0 +1,1 @@
+The task leg runs on one pure flow reducer: task records name their output kind and flow revision, blocked and do-not-integrate proposals wait for the reviewer, red gates repair at once, and a stuck step that cannot decide holds the task for the operator instead of parking it.

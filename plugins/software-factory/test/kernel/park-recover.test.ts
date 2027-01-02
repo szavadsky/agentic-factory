@@ -10,7 +10,6 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { defaultParkRoute } from "../../src/kernel/park-route.js";
-import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
@@ -183,10 +182,6 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
     harness.script(betaTurn, {
       when: whenTurn({ slug: "beta", step: "implement" }),
     });
-  harness.script(
-    delivers({ summary: "first red grants the fix turn", verdict: "changes" }),
-    { when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }) },
-  );
   scriptSettler(harness, {
     summary: "the red gate survives its fix; the PM decides the park",
     verdict: "reject",

@@ -11,6 +11,7 @@ import { makeCause } from "./cause.js";
 import {
   configFilePaths,
   loadConfigs,
+  processFilePath,
   repoTarget,
   toLimits,
 } from "./config.js";
@@ -23,7 +24,12 @@ import {
   requiredAliasFindings,
   roleAliasFindings,
 } from "./preflight/alias-references.js";
-import { loadPrompts } from "./prompts.js";
+import { layerRequiredPromptFindings } from "./prompt-contract-required.js";
+import {
+  promptLayersFor,
+  promptLibraryForLayers,
+  type PromptLibrary,
+} from "./prompts.js";
 import { scriptMeta } from "./record.js";
 import { semaphoreSnapshotAcrossReload } from "./semaphores.js";
 import type { SemaphoreMaximaSnapshot } from "./semaphores-types.js";
@@ -198,19 +204,22 @@ function changedLayerHashes(
 }
 
 /**
- * Re-reads every layer via reloadTarget/reloadBundle, validates and swaps
- * runtime state, and compares the semaphore maxima before and after the
- * reload (no pool carried).
+ * Validates a reloaded bundle's alias references and required prompts and
+ * returns its prompt library, throwing on blocking findings before any
+ * runtime state is swapped: if a prompt edit is unloadable or fails required
+ * prompt validation, the throw must leave the running configs/limits/
+ * prompts untouched so the caller's unloadable handling keeps the old
+ * config (with stale hashes), rather than stranding the runtime with
+ * the new configs/limits but the old prompts.
  */
-function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
-  const target = reloadTarget(runtime);
-  const configs = reloadBundle(runtime, target);
+export function validatedReloadPrompts(
+  runtime: KernelRuntime,
+  target: LaunchTarget,
+  configs: ConfigBundle,
+): PromptLibrary {
   const files = configs.files ?? configFilePaths(target);
-  const effective = effectiveFlow(
-    configs,
-    runtime.slowFastMode,
-    liveTaskFlowsSync(runtime.store),
-  );
+  const taskFlows = liveTaskFlowsSync(runtime.store);
+  const effective = effectiveFlow(configs, runtime.slowFastMode, taskFlows);
   const aliasFindings = [
     ...requiredAliasFindings(
       configs.process,
@@ -226,18 +235,40 @@ function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
     ),
   ].filter((finding) => finding.scope === "blocking");
   if (aliasFindings.length > 0) throw new ConfigError(aliasFindings);
-  // Load prompts before carrying/swapping any runtime state: if a prompt
-  // edit is unloadable, the throw must leave the running configs/limits/
-  // prompts untouched so the caller's unloadable handling keeps the old
-  // config (with stale hashes), rather than stranding the runtime with
-  // the new configs/limits but the old prompts.
-  const prompts = loadPrompts(configs.process, target, {
-    aliases: configs.run.aliases,
-    runConfigPath: configs.files?.run,
+  const layers = promptLayersFor(configs.process, target, {
     run: configs.run,
     repo: configs.repo,
+    files,
+    runConfigPath: files.run,
+  });
+  const prompts = promptLibraryForLayers(layers, configs.process, {
+    aliases: configs.run.aliases,
+    run: configs.run,
+    repo: configs.repo,
+    files,
+    runConfigPath: files.run,
     goalDir: runtime.paths.goalDir,
   });
+  const promptFindings = layerRequiredPromptFindings(
+    configs,
+    layers,
+    prompts,
+    processFilePath(files),
+    effective.activeRefs,
+  ).filter((finding) => finding.scope === "blocking");
+  if (promptFindings.length > 0) throw new ConfigError(promptFindings);
+  return prompts;
+}
+
+/**
+ * Re-reads every layer via reloadTarget/reloadBundle, validates and swaps
+ * runtime state, and compares the semaphore maxima before and after the
+ * reload (no pool carried).
+ */
+function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
+  const target = reloadTarget(runtime);
+  const configs = reloadBundle(runtime, target);
+  const prompts = validatedReloadPrompts(runtime, target, configs);
   const snapshot = semaphoreSnapshotAcrossReload(runtime.configs, configs);
   runtime.configs = configs;
   runtime.limits = toLimits(configs);

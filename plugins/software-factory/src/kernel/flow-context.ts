@@ -25,7 +25,6 @@ export {
 } from "./flow-context-sessions.js";
 export {
   alternatePosition,
-  checksDue,
   findStep,
   flowOf,
   followUpAllowsReuse,

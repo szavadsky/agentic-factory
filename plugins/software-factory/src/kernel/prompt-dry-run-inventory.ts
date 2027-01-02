@@ -1,6 +1,6 @@
 /** Dry-run render entries and the top/include contract inventory. */
 
-import { FRONT_TYPE_PROMPT } from "./front-type.js";
+import { FRONT_TYPE_PROMPT } from "./prompt-flow-names.js";
 import { RAW_PROMPTS } from "./prompt-dry-run-names.js";
 import { declarationContext } from "./prompt-contract-render.js";
 import type { PromptContractModel } from "./prompt-contract-types.js";

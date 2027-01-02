@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../core/fs.js";
 import { ARCHIVE_TASKS_REL } from "./context-archive.js";
-import { terminalFactFromRecords } from "./derive-task-facts.js";
+import { terminalFactFromRecords } from "./derive/facts.js";
 import { FOLD_HEADING, FOLD_VALIDITY_ASK } from "./pm/concern-fold.js";
 import { type PlanFile, resolvePlan } from "./plan-file.js";
 import { STATUS_REL_PATH } from "./status.js";

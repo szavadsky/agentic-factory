@@ -79,13 +79,8 @@ export class FolderTaskStore extends FolderRecordStore {
     }
     const texts = new Map<string, string>();
     for (const name of names) {
-      let text: string;
-      try {
-        text = fs.readFileSync(path.join(this.tasksDir, name), "utf8");
-      } catch (err) {
-        if (isENOENT(err)) continue;
-        throw err;
-      }
+      const text = this.readOptionalSync(path.join(this.tasksDir, name));
+      if (text === null) continue;
       texts.set(name.slice(0, -".md".length), text);
     }
     return texts;

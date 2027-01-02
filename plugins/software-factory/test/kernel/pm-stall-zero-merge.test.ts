@@ -10,7 +10,12 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
-import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  scriptConfirmStopping,
+  whenTurn,
+} from "./s2-helpers.js";
 import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 import { holdOpenConcerns } from "./stall-helpers.js";
@@ -230,6 +235,7 @@ async function runsSecondStallWhenContinuationPart1(
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
+  scriptConfirmStopping(harness, "alpha");
   harness.script(
     async (req, ctx) => {
       await holdOpenConcerns(runtime);
@@ -281,6 +287,7 @@ async function runsSecondStallWhenContinuationPart2(
     },
     { when: whenTurn({ slug: "alpha-2", step: "implement" }) },
   );
+  scriptConfirmStopping(harness, "alpha-2");
   let secondBrief = "";
   harness.script(
     async (req, ctx) => {

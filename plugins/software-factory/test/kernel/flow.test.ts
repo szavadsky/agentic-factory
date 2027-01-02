@@ -404,13 +404,6 @@ describe("fix-turn no-progress debounce", () => {
           return fakeTurnResult(req);
         });
         harness.script(
-          delivers({
-            summary: "lint may be the task's; fix round",
-            verdict: "changes",
-          }),
-          { when: whenTurn({ step: "stopped-task-settler" }) },
-        );
-        harness.script(
           delivers({ summary: "no change 1", changeSummary: "no change" }),
         );
         harness.script(

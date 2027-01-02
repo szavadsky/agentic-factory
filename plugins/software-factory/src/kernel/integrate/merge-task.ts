@@ -8,6 +8,8 @@ import { makeCause } from "../cause.js";
 import { devCicdGateCatalog } from "../dev-cicd-gates.js";
 import { preexistingWithLedger } from "../gate-identity-ledger.js";
 import { integrationExclusive } from "../integration-lock.js";
+import { flowOf } from "../flow-context.js";
+import { flowRevisionOf } from "../flow-revision.js";
 import { taskMeta } from "../flow-meta.js";
 import { taskLeasePriority } from "../next.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
@@ -73,6 +75,7 @@ async function landMergedTask(
       slug: task.slug,
       round,
       architect: taskArchitect(task),
+      flowRevision: flowRevisionOf(flowOf(runtime, task)),
     }),
     commit: landing.commit,
     refMoves: landing.refMoves,
@@ -256,7 +259,7 @@ async function landingPlanOrSettled(
     await appendFinish(
       runtime.store,
       runtime.repoPaths.map((p) => p.goalCheckout),
-      taskMeta(task, state, iteration),
+      taskMeta(task, state, iteration, flowOf(runtime, task)),
       task,
       undefined,
       planned.mergeNotes?.length
@@ -321,7 +324,7 @@ async function mergeTaskAttempts(
       await appendFinish(
         runtime.store,
         runtime.repoPaths.map((p) => p.goalCheckout),
-        taskMeta(task, state, iteration),
+        taskMeta(task, state, iteration, flowOf(runtime, task)),
         task,
       );
       await reclaimTaskTree(runtime, task.slug);

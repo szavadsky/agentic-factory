@@ -4,7 +4,6 @@
   "ignoreDependencies": ["turbo", "@biomejs/biome"],
   "ignoreBinaries": ["bwrap"],
   "entry": [
-    "scripts/replay-oracle.ts",
     "scripts/run-tests-cached.ts",
     "scripts/promote.ts",
     "scripts/shakedown-make-repo.ts",

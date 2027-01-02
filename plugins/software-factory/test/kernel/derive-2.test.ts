@@ -215,20 +215,17 @@ function registerDerivePart50(): void {
 }
 
 function registerDerivePart51(): void {
-  it("sends the first red task checks to the settler and names them when the repeated checks still fail", () => {
+  it("sends the first red task checks straight to the repair step and names them when the repeated checks still fail", () => {
     const tasks = [task("a")];
     const prefix = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       redCheck(2),
     ];
     const looped = derive(tasks, prefix);
-    expect(looped.tasks.a!.phase).toBe("stopped-task-settler");
+    expect(looped.tasks.a!.phase).toBe("implement");
     expect(looped.tasks.a!.round).toBe(1);
-    expect(looped.tasks.a!.gateFix).toBeUndefined();
-    expect(looped.tasks.a!.pendingSignal).toEqual({
-      kind: "gates",
-      evidence: "task checks red on first run: unit",
-    });
+    expect(looped.tasks.a!.gateFix).toBe(true);
+    expect(looped.tasks.a!.pendingSignal).toBeUndefined();
 
     // The first zero-edit earns one more fix turn with no checks dispatched.
     const deferred = derive(tasks, [
@@ -363,8 +360,13 @@ function registerDerivePart54(): void {
           rec(2, { step: STOPPED_TASK_SETTLER_STEP, stop, outcome: undefined }),
         ],
       );
-      expect(decideParked.tasks.a!.phase).toBe("parked");
-      expect(decideParked.tasks.a!.park?.kind).toBe("infra");
+      expect(decideParked.tasks.a!.status).toBe("pending");
+      expect(decideParked.tasks.a!.phase).toBe("held");
+      expect(decideParked.tasks.a!.park).toBeUndefined();
+      expect(decideParked.tasks.a!.cause?.kind).toBe("held");
+      expect(decideParked.tasks.a!.cause?.detail).toContain(
+        "the settler turn stopped twice",
+      );
     }
   });
 }

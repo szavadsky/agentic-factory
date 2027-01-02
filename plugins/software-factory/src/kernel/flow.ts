@@ -116,12 +116,16 @@ async function endTask(
   iteration: number,
   state: TaskState,
 ): Promise<TaskActionResult> {
+  const flow = runtime.configs.process.flows[task.flow];
   if (action.kind === "finish") {
     await recordUpscopeRemainder(runtime, task, iteration, state.round);
     await appendFinish(
       runtime.store,
       await spikeFinishTargets(runtime, task, state.commit),
-      taskMeta(task, state, iteration),
+      {
+        ...taskMeta(task, state, iteration, flow),
+        ...(action.cause ? { cause: action.cause } : {}),
+      },
       task,
       state.commit,
     );
@@ -139,7 +143,7 @@ async function endTask(
   };
   await appendPark(
     runtime.store,
-    taskMeta(task, state, iteration),
+    taskMeta(task, state, iteration, flow),
     action.cause,
     evidence,
   );

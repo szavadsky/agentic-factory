@@ -1,48 +1,28 @@
 /** Agent turns: counting, no-progress detection, and the step's rule. */
-import { countOutcomeRepairs } from "../src/harness/usage.js";
-import {
-  isRecoverySealedCrash,
-  isTimeoutOrCrashStop,
-} from "../src/kernel/cause.js";
-import { committedNothing } from "../src/kernel/derive-task-facts.js";
-import {
-  flowStepById,
-  redStep,
-  repairStart,
-} from "../src/kernel/flow-steps.js";
-import {
-  type OutputKind,
-  taskOutputKindForStep,
-} from "../src/kernel/output-kind.js";
-import { isSettlerRecord } from "../src/kernel/pending-signal.js";
-import { stepFingerprint } from "../src/kernel/progress.js";
-import { isVerdictStep } from "../src/kernel/review.js";
-import type { FlowStep, StepRecord } from "../src/kernel/types.js";
-import {
-  isNonAuthoringVerdictStep,
-  transitionVerdictEdit,
-  verdictEditEvidence,
-} from "../src/kernel/verdict-edit.js";
-import { crashed, resolved } from "./replay-flow-gates.js";
+import { countOutcomeRepairs } from "../../harness/usage.js";
+import { isRecoverySealedCrash, isTimeoutOrCrashStop } from "../cause.js";
+import { committedNothing } from "./facts.js";
+import { flowStepById, redStep, repairStart } from "../flow-steps.js";
+import type { OutputKind } from "../output-kind.js";
+import { recordOutputKind, recordedVerdictKind } from "./record-kind.js";
+import { isSettlerRecord } from "../pending-signal.js";
+import { stepFingerprint } from "../progress.js";
+import type { StepRecord } from "../types.js";
+import { transitionVerdictEdit, verdictEditEvidence } from "../verdict-edit.js";
+import { crashed, resolved } from "./engine-gates.js";
 import {
   answer,
   clearEmptyFix,
   clearRepair,
-  depart,
   hold,
   raise,
   raiseAt,
   halted,
   toRepairStep,
-} from "./replay-flow-moves.js";
-import type { Flow, FlowState } from "./replay-flow-types.js";
-import {
-  routeDecision,
-  ending,
-  propose,
-  review,
-} from "./replay-flow-verdict.js";
-import { settle } from "./replay-flow-settle.js";
+} from "./engine-moves.js";
+import type { Flow, FlowState } from "./engine-types.js";
+import { routeDecision, ending, propose, review } from "./engine-verdict.js";
+import { settle } from "./engine-settle.js";
 
 interface Turn {
   priorTree?: string;
@@ -56,15 +36,14 @@ const answersStuck = (flow: Flow, state: FlowState, record: StepRecord) =>
 export function foldTurn(flow: Flow, state: FlowState, record: StepRecord) {
   restoreSkipped(flow, state, record);
   const step = flowStepById(flow.definition, record.step);
-  const kind = taskOutputKindForStep(
+  const kind = recordOutputKind(flow, record, {
     step,
-    undefined,
-    state.resolving
-      ? { role: "general" }
+    ...(state.resolving
+      ? { role: "general" as const }
       : answersStuck(flow, state, record)
-        ? { role: "settler" }
-        : {},
-  );
+        ? { role: "settler" as const }
+        : {}),
+  });
   const answered = state.signal?.signal.kind;
   const settledBefore = state.settledTree;
   if (!counted(flow, state, record, kind)) {
@@ -196,13 +175,14 @@ function fingerprint(
   if (state.resolving || answersStuck(flow, state, record))
     return { answeredReview: false };
   const step = flowStepById(flow.definition, record.step);
-  const kind = step && taskOutputKindForStep(step);
+  const kind =
+    step || record.outputKind ? recordOutputKind(flow, record) : undefined;
   const replies = kind?.replyCount(record.outcome) ?? 0;
   const empty = () => committedNothing(flow.task, record, turn.priorTree, kind);
   const answeredReview =
     state.changesPending &&
     step !== undefined &&
-    !isVerdictStep(step) &&
+    !recordedVerdictKind(flow, record) &&
     replies > 0 &&
     empty();
   const restored =
@@ -211,16 +191,16 @@ function fingerprint(
       (record.tree === state.correction?.tree &&
         state.correction.round === record.round)) &&
     step !== undefined &&
-    !isNonAuthoringVerdictStep(step, false);
+    !(kind?.review || kind?.adjudicates);
   if (
     answeredReview ||
-    (step && emptyDiff(flow, state, record, step, turn).kind !== "none") ||
+    (step && emptyDiff(flow, state, record, turn).kind !== "none") ||
     (state.gateFix &&
       record.tree !== undefined &&
       record.tree === state.checkedTree &&
       empty()) ||
     restored ||
-    (isVerdictStep(step) && state.replyOnly)
+    (recordedVerdictKind(flow, record) && state.replyOnly)
   )
     return { answeredReview };
   const print = stepFingerprint(flow.task.kind, record, state.committedTree);
@@ -255,8 +235,6 @@ function route(flow: Flow, state: FlowState, record: StepRecord, turn: Turn) {
   const listed = flow.index.get(record.step);
   // A stuck-step record with no open signal spends nothing.
   if (record.step === flow.stuck.id && isSettlerRecord(record)) {
-    if (listed !== undefined)
-      depart(state, record, "ReviewBoundsAndLaunchAccounting");
     return;
   }
   const red = redStep(flow.definition);
@@ -276,7 +254,7 @@ function route(flow: Flow, state: FlowState, record: StepRecord, turn: Turn) {
     [record.step]: (state.calls[record.step] ?? 0) + 1,
   };
   state.commit = record.commit ?? state.commit;
-  const kind = taskOutputKindForStep(step);
+  const kind = recordOutputKind(flow, record, { step });
   if (propose(flow, state, record, kind)) return;
   if (ending(state, record, kind)) return;
   restorePaused(flow, state, record);
@@ -289,7 +267,7 @@ function route(flow: Flow, state: FlowState, record: StepRecord, turn: Turn) {
     );
     return;
   }
-  if (stoppedByEmptyDiff(flow, state, record, step, turn)) return;
+  if (stoppedByEmptyDiff(flow, state, record, turn)) return;
   if (listed !== undefined)
     routeDecision(flow, state, record, listed, turn.answeredReview);
   // A repair step outside the list: its gates follow, then the flow resumes.
@@ -321,12 +299,11 @@ function emptyDiff(
   flow: Flow,
   state: FlowState,
   record: StepRecord,
-  step: FlowStep,
   turn: Pick<Turn, "priorTree" | "carried">,
 ): EmptyDiff {
-  const kind = taskOutputKindForStep(step);
+  const kind = recordOutputKind(flow, record);
   if (
-    isVerdictStep(step) ||
+    recordedVerdictKind(flow, record) ||
     record.cause?.kind === "upscope" ||
     kind.upscope(record.outcome) !== undefined ||
     !committedNothing(flow.task, record, turn.priorTree, kind) ||
@@ -369,10 +346,9 @@ function stoppedByEmptyDiff(
   flow: Flow,
   state: FlowState,
   record: StepRecord,
-  step: FlowStep,
   turn: Turn,
 ): boolean {
-  const empty = emptyDiff(flow, state, record, step, turn);
+  const empty = emptyDiff(flow, state, record, turn);
   if (empty.kind === "none") {
     clearEmptyFix(state);
     return false;
@@ -412,10 +388,8 @@ function trackVerdictTree(
 ) {
   if (isRecoverySealedCrash(record)) return;
   const settler = answered !== undefined && record.step === flow.stuck.id;
-  const verdictTurn = isNonAuthoringVerdictStep(
-    flowStepById(flow.definition, record.step),
-    settler,
-  );
+  const kind = recordOutputKind(flow, record);
+  const verdictTurn = settler || kind.review || kind.adjudicates;
   const before = state.verdictEdit;
   state.verdictEdit = transitionVerdictEdit(
     before,

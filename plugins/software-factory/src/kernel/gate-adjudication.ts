@@ -7,7 +7,6 @@
  */
 import type { CicdRepairFailure } from "./cicd-repair-types.js";
 import type { CheckResult } from "../core/checks/types.js";
-import type { ReduceContext } from "./derive-types.js";
 import type {
   AdjudicationFailureUnit,
   GateAdjudicationCoverage,
@@ -18,7 +17,6 @@ import {
   isForbiddenAdjudication,
 } from "./gate-adjudication-units.js";
 import { isForbiddenFailureUnit } from "./gate-adjudication-forbidden.js";
-import { flowStepById } from "./flow-steps.js";
 import {
   UNIDENTIFIED_GATE_FAILURE,
   attributedFailures,
@@ -150,64 +148,6 @@ export function gateAdjudicationCoverage(
     confirmed.push(...result.confirmed);
   }
   return { covered, broken, confirmed };
-}
-
-function isAdjudicatingRecord(
-  context: ReduceContext,
-  rec: StepRecord,
-): boolean {
-  if (isSettlerRecord(rec)) return true;
-  const step = flowStepById(context.flow, rec.step);
-  return (
-    step?.review === true ||
-    step?.adjudicate !== undefined ||
-    /review|adjudicat/.test(rec.step)
-  );
-}
-
-/**
- * The latest settler, review or adjudicator record's adjudications before
- * `rec`, looking only at records since the last boundary-step record: an
- * older judgement answers an older red set, never the current one.
- */
-export function latestGateAdjudications(
-  context: ReduceContext,
-  rec: StepRecord,
-  boundarySteps: readonly string[],
-): GateAdjudication[] | undefined {
-  const at = context.owned.indexOf(rec);
-  if (at < 0) return undefined;
-  let start = 0;
-  for (let i = 0; i < at; i += 1) {
-    if (boundarySteps.includes(context.owned[i]!.step)) start = i + 1;
-  }
-  for (let i = at - 1; i >= start; i -= 1) {
-    const prior = context.owned[i]!;
-    if (!isAdjudicatingRecord(context, prior)) continue;
-    const adjudications = parseGateAdjudications(prior);
-    if (adjudications.length > 0) return adjudications;
-  }
-  return undefined;
-}
-
-/**
- * Replay safety: a task whose first red checks record is already followed by
- * a fix turn (recorded under the pre-settler rule, no settler record between)
- * keeps the old loop; the pending adjudication signal is superseded by that
- * recorded turn. An unfinished fix turn's record counts the same way.
- */
-export function legacyGateFixFollows(
-  context: ReduceContext,
-  rec: StepRecord,
-): boolean {
-  const at = context.owned.indexOf(rec);
-  if (at < 0) return false;
-  for (let i = at + 1; i < context.owned.length; i += 1) {
-    const next = context.owned[i]!;
-    if (next.actor !== "agent") continue;
-    return !isSettlerRecord(next);
-  }
-  return false;
 }
 
 function isReviewOrAdjudicator(

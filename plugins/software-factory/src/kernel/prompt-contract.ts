@@ -23,8 +23,8 @@ import { promptModel } from "./prompt-contract-graph.js";
 import { canonicalSamples } from "./prompt-contract-render.js";
 import { collectPromptContractFindings } from "./prompt-contract-rules.js";
 import {
-  missingPromptFindings,
-  requiredPromptFindings,
+  layerHasPromptContent,
+  layerRequiredPromptFindings,
 } from "./prompt-contract-required.js";
 import type {
   PromptContractAnalysis,
@@ -127,25 +127,6 @@ function extractQuotedPath(message: string): string | undefined {
   return /"([^"]+)"/.exec(message)?.[1];
 }
 
-function hasFile(dir: string): boolean {
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  return entries.some(
-    (entry) => !entry.isDirectory() || hasFile(path.join(dir, entry.name)),
-  );
-}
-
-function layerHasPromptContent(layer: PromptLayer): boolean {
-  if (layer.frozen) return false;
-  if (Object.keys(layer.texts ?? {}).length > 0) return true;
-  if (Object.keys(layer.addenda ?? {}).length > 0) return true;
-  return layer.dir !== undefined && hasFile(layer.dir);
-}
-
 /**
  * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` warn at launch; findings scoped `blocking` refuse it (read/required failures).
  */
@@ -196,16 +177,6 @@ export function configPromptContractFindings(
     options?.slowFastMode,
     options?.taskFlows,
   ).activeRefs;
-  // Shipped templates alone are the lint gate's to check: nothing to render,
-  // only the configured names to look up.
-  if (!layers.some(layerHasPromptContent)) {
-    return missingPromptFindings(
-      configs.process,
-      layers,
-      processFile,
-      activeRefs,
-    );
-  }
   let library: PromptLibrary;
   try {
     library = promptLibraryForLayers(layers, configs.process, {
@@ -233,13 +204,18 @@ export function configPromptContractFindings(
       },
     ];
   }
-  const required = requiredPromptFindings(
+  const required = layerRequiredPromptFindings(
     configs,
     layers,
     library,
     processFile,
     activeRefs,
   );
+  // Shipped templates alone are the lint gate's to check: nothing to render,
+  // only the configured names to look up.
+  if (!layers.some(layerHasPromptContent)) {
+    return required;
+  }
   let analysis: PromptContractAnalysis;
   try {
     analysis = analyzePromptContract({

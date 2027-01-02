@@ -2,42 +2,38 @@
  * The one task engine: `advance` folds a task's history, record by record,
  * into what the task does next. It knows steps only by their settings.
  */
-import { dagUpstream, firstReadyStep } from "../src/kernel/dag.js";
-import type { TaskReduction } from "../src/kernel/derive-types.js";
-import { parseGateAdjudications } from "../src/kernel/gate-adjudication.js";
-import { launchKindOf } from "../src/kernel/launch-kind.js";
+import { dagUpstream, firstReadyStep } from "../dag.js";
+import { flowRevisionOf } from "../flow-revision.js";
+import type { TaskReduction } from "./types.js";
+import { parseGateAdjudications } from "../gate-adjudication.js";
+import { launchKindOf } from "../launch-kind.js";
 import {
   isSettlerRecord,
+  isStoppedTaskSettlerStep,
   stoppedTaskSettlerCallLimit,
   stoppedTaskSettlerStep,
-} from "../src/kernel/pending-signal.js";
+} from "../pending-signal.js";
 import {
   agentSteps,
   countLaunch,
   emptyLaunches,
   isAcceptanceStep,
-  isAdjudicatorStep,
   isValidateReviewStep,
-  isVerdictStep,
   reviewRoundLimit,
-} from "../src/kernel/review.js";
-import { flowStepById } from "../src/kernel/flow-steps.js";
-import type {
-  FlowDefinition,
-  StepRecord,
-  TaskFile,
-} from "../src/kernel/types.js";
-import { isNonAuthoringVerdictStep } from "../src/kernel/verdict-edit.js";
+} from "../review.js";
+import type { FlowDefinition, StepRecord, TaskFile } from "../types.js";
+import { isNonAuthoringVerdictStep } from "../verdict-edit.js";
 import {
   gate,
   landing,
   resolved,
   scriptFailed,
   synced,
-} from "./replay-flow-gates.js";
-import { endPhase, hold, raiseAt, halted } from "./replay-flow-moves.js";
-import { foldTurn, raiseVerdictEdit } from "./replay-flow-turn.js";
-import type { Flow, FlowEvent, FlowState } from "./replay-flow-types.js";
+} from "./engine-gates.js";
+import { endPhase, hold, raiseAt, halted } from "./engine-moves.js";
+import { foldTurn, raiseVerdictEdit } from "./engine-turn.js";
+import { recordOutputKind, recordedVerdictKind } from "./record-kind.js";
+import type { Flow, FlowEvent, FlowState } from "./engine-types.js";
 
 export function compileFlow(definition: FlowDefinition, task: TaskFile): Flow {
   const steps = agentSteps(definition);
@@ -47,6 +43,7 @@ export function compileFlow(definition: FlowDefinition, task: TaskFile): Flow {
     steps,
     index: new Map(steps.map((step, i) => [step.id, i])),
     stuck: stoppedTaskSettlerStep(definition),
+    revision: flowRevisionOf(definition),
   };
 }
 
@@ -83,7 +80,6 @@ export function initialState(
     gateRecords: [],
     completed: new Map(),
     judged: new Set(),
-    departures: [],
   };
 }
 
@@ -102,6 +98,7 @@ export function advance(
     boundSettler(flow, state, record);
   }
   recordEvidence(flow, state, record);
+  state.gatesDue = gatesDueForRecord(flow, state, record);
   return state;
 }
 
@@ -172,14 +169,46 @@ function countedLaunch(flow: Flow, state: FlowState, record: StepRecord) {
   countLaunch(counts, record);
 }
 
+/** Whether a finished turn owes gates even when its next phase is not checks. */
+function gatesDueForRecord(
+  flow: Flow,
+  state: FlowState,
+  record: StepRecord,
+): boolean {
+  if (!record.endedAt || record.actor !== "agent") return false;
+  if (isSettlerRecord(record)) return false;
+  if (
+    isStoppedTaskSettlerStep(record.step, flow.definition) &&
+    !flow.index.has(record.step)
+  )
+    return false;
+  const kind = recordOutputKind(flow, record);
+  if (kind.review || kind.adjudicates) return false;
+  const decision = kind.decide(record.outcome);
+  if (decision?.kind === "end") return false;
+  if (kind.qa && decision?.kind !== "pass") return false;
+  if (kind.qa && record.tree !== undefined && record.tree === state.checkedTree)
+    return false;
+  if (flow.definition.dag === true) return true;
+  const index = flow.index.get(record.step);
+  if (index === undefined) {
+    return (
+      flow.definition.on?.red?.id === record.step ||
+      flow.definition.on?.conflict?.id === record.step
+    );
+  }
+  const next = flow.steps[index + 1];
+  return !next || isAcceptanceStep(next);
+}
+
 /** Facts later records are judged against. */
 function recordEvidence(flow: Flow, state: FlowState, record: StepRecord) {
+  const kind = recordOutputKind(flow, record);
   const index = flow.index.get(record.step);
   if (record.actor === "agent" && record.endedAt && index !== undefined) {
-    const step = flow.steps[index]!;
-    if (!isAdjudicatorStep(step))
+    if (!kind.adjudicates)
       state.completed = new Map(state.completed).set(record.step, record.round);
-    if (isVerdictStep(step))
+    if (recordedVerdictKind(flow, record))
       state.judged = new Set(state.judged).add(record.round);
   }
   if (record.step === "checks" || record.step === "merge") {
@@ -188,11 +217,10 @@ function recordEvidence(flow: Flow, state: FlowState, record: StepRecord) {
     if (record.step === "checks") state.sinceChecks = undefined;
     return;
   }
-  const step = flowStepById(flow.definition, record.step);
   if (
     !isSettlerRecord(record) &&
-    step?.review !== true &&
-    step?.adjudicate === undefined &&
+    !kind.review &&
+    !kind.adjudicates &&
     !/review|adjudicat/.test(record.step)
   )
     return;
@@ -245,7 +273,7 @@ function boundSettler(flow: Flow, state: FlowState, record: StepRecord) {
  */
 function walkDag(flow: Flow, state: FlowState) {
   if (!flow.definition.dag) return;
-  if (halted(state) || state.signal || state.ended || state.proposed) return;
+  if (halted(state) || state.signal || state.ended) return;
   if (state.gateFix) return;
   const step = nextReadyStep(flow, state);
   const atEnd = state.phase === "merge" || state.phase === "finish";
@@ -303,11 +331,19 @@ export function project(
     state.phase = "done";
     state.gateFix = false;
     state.gateLastCall = false;
+    state.gatesDue = false;
     state.park = undefined;
     state.hold = undefined;
     state.commit = terminal.commit ?? state.commit;
   }
   return state;
+}
+
+function mergeRepairValue(
+  state: FlowState,
+  terminal: FlowState["terminal"],
+): boolean | undefined {
+  return terminal ? undefined : state.mergeRepair || undefined;
 }
 
 /** The kernel-facing shape of a projected state. */
@@ -334,6 +370,12 @@ export function reduction(state: FlowState, started: boolean): TaskReduction {
     resolving: terminal ? undefined : state.resolving || undefined,
     syncRetry:
       terminal || state.park ? undefined : state.syncRetry || undefined,
+    mergeRepair: mergeRepairValue(state, terminal),
     pendingSignal: terminal || state.park ? undefined : state.signal?.signal,
+    ...(state.hold !== undefined && !terminal ? { hold: state.hold } : {}),
+    ...(state.finishCause !== undefined && !terminal
+      ? { finishCause: state.finishCause }
+      : {}),
+    ...(state.gatesDue === true ? { gatesDue: true } : {}),
   };
 }

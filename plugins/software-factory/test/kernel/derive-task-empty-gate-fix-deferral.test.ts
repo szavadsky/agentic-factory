@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { implement, review, settlerVerdict } from "./derive-builders.js";
 import { cause, script, task } from "./helpers.js";

@@ -15,7 +15,7 @@
 
 import fs from "node:fs";
 import { logger } from "../../core/logger.js";
-import { terminalFactFromRecords } from "../derive-task-facts.js";
+import { terminalFactFromRecords } from "../derive/facts.js";
 import type { Finding } from "../findings.js";
 import type {
   ArtifactStore,

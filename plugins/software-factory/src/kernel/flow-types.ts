@@ -162,6 +162,7 @@ export interface TaskMeta {
   round: number;
   revision: number;
   architect?: string;
+  flowRevision?: string;
 }
 
 /** One repo's merge left in flight for the turn to resolve; `repo` is its directory name and `repoRoot` is its exact root. */

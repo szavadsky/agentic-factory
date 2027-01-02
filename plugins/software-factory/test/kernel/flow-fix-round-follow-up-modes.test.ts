@@ -19,7 +19,6 @@ import {
   scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
-  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -328,22 +327,8 @@ describe("checks step bound and last call", () => {
             "",
           ].join("\n"),
         );
-        // Initial turn creates broken.txt; the first red goes to the settler,
-        // whose changes grants the fix budget for fix 1 and fix 2 (last call).
+        // Initial turn creates broken.txt; red gates go straight to the repair step for two fix turns (last call on the second), then the settler parks the third red.
         harness.script(turn("broken.txt", "bad\n", "wrote broken"));
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "the unit gate is broken by the task",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "stopped-task-settler" }) },
-        );
         harness.script(turn("fix-1.txt", "f1\n", "fix 1"));
         harness.script(turn("fix-2.txt", "f2\n", "fix 2"));
         scriptSettler(harness, {

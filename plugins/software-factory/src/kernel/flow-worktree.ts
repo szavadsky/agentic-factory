@@ -7,6 +7,7 @@
 import { makeCause } from "./cause.js";
 import { ensureCutBaseline } from "./cut-gates.js";
 import { clearFaultTarget, setupFaultTarget } from "./fault-policy.js";
+import { flowOf } from "./flow-context.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import type { Opened } from "./flow-types.js";
 import { taskLeasePriority } from "./next.js";
@@ -20,7 +21,7 @@ export async function openTaskWorktree(
   state: TaskState,
   iteration: number,
 ): Promise<Opened> {
-  const meta = taskMeta(task, state, iteration);
+  const meta = taskMeta(task, state, iteration, flowOf(runtime, task));
   const ensured = await ensureTaskWorktree(runtime, task);
   for (const entry of ensured.repos ?? []) {
     if (!entry.created || !entry.baseFallback || entry.setup?.ok === false)
@@ -30,6 +31,7 @@ export async function openTaskWorktree(
         slug: task.slug,
         round: state.round,
         ...(meta.architect ? { architect: meta.architect } : {}),
+        flowRevision: meta.flowRevision,
       }),
       {
         ok: true,
@@ -49,6 +51,7 @@ export async function openTaskWorktree(
         slug: task.slug,
         round: state.round,
         ...(meta.architect ? { architect: meta.architect } : {}),
+        flowRevision: meta.flowRevision,
       }),
       { ok: false, cause },
     );

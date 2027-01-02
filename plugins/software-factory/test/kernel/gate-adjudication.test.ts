@@ -57,14 +57,12 @@ const flakyUnit: GateAdjudication = {
 };
 
 describe("gate adjudication derivation", () => {
-  it("sends the first charged red to the settler instead of a blind fix round", () => {
+  it("sends the first charged red straight to the repair step", () => {
     const state = derive([task("a")], [implement(1), redCheck(2)]);
-    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
-    expect(state.tasks.a!.gateFix).toBeUndefined();
-    expect(state.tasks.a!.pendingSignal).toEqual({
-      kind: "gates",
-      evidence: "task checks red on first run: unit",
-    });
+    expect(state.tasks.a!.phase).toBe("implement");
+    expect(state.tasks.a!.gateFix).toBe(true);
+    expect(state.tasks.a!.pendingSignal).toBeUndefined();
+    expect(state.tasks.a!.park).toBeUndefined();
   });
 
   it("replays a legacy first-red fix sequence exactly as before the settler-first rule", () => {

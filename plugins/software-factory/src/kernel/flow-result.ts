@@ -1,19 +1,15 @@
 /**
- * What a finished turn means for its task: infra/cancelled stops, the step
- * kind's contract (QA, review, adjudicator), the park routes, and the gates a
- * productive turn earns. `handleStepResult` is the composition.
+ * Side effects a finished turn settles: stop transport results, ending
+ * concerns, upscope escalation, last-call debt, the park or finish the pure
+ * engine derives for this turn, and the gates its derived phase still owes.
+ * The turn's next step is dispatched from that derived state.
  */
-import { makeCause } from "./cause.js";
-import { reduceTask } from "./derive-task.js";
-import {
-  checksDue,
-  escalateFrontClassToBigger,
-  readFrontClass,
-} from "./flow-context.js";
-import { settleStoppingEnding } from "./flow-ending.js";
-import { redGateCause, runTaskGates } from "./flow-gates.js";
+import { derive } from "./derive.js";
+import { escalateFrontClassToBigger, readFrontClass } from "./flow-context.js";
+import { runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
 import type { TaskActionResult } from "./flow-state.js";
+import type { TaskMeta } from "./flow-types.js";
 import {
   branchSyncDue,
   recordSyncConflict,
@@ -21,48 +17,34 @@ import {
   recordSyncSetupFailure,
   syncTaskBranch,
 } from "./flow-sync.js";
-import type { TaskMeta } from "./flow-types.js";
 import { taskLeasePriority } from "./next.js";
 import {
   type Decision,
+  decisionCause,
   type OutputKind,
-  outcomeDecisionLabel,
+  outputKindForName,
   taskOutputKindForStep,
 } from "./output-kind.js";
 import {
   isLastStoppedTaskSettlerCall,
   stoppedTaskSettlerStep,
 } from "./pending-signal.js";
-import { appendDebt, appendPark } from "./record.js";
+import {
+  appendDebt,
+  appendEndingConcern,
+  appendFinish,
+  appendPark,
+} from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type {
   FlowDefinition,
   FlowStep,
   KernelRuntime,
-  ParkEvidence,
   StepRecord,
   TaskFile,
   TaskState,
 } from "./types.js";
-import { taskBranchNameIfKnown } from "./worktree.js";
-
-/** The last green task-checks tree before this turn, the baseline QA may already have judged. */
-function lastGreenChecksTree(
-  records: readonly StepRecord[],
-  slug: string,
-): string | undefined {
-  return records
-    .filter(
-      (record) =>
-        record.slug === slug &&
-        record.step === "checks" &&
-        record.endedAt &&
-        record.ok === true &&
-        record.tree !== undefined,
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1)?.tree;
-}
+import { reclaimTaskTree, taskBranchNameIfKnown } from "./worktree.js";
 
 /** The output kind for this turn: conflict and settler turns use their own roles. */
 function stepOutputKind(
@@ -84,24 +66,16 @@ function stepOutputKind(
   );
 }
 
-function parkEvidence(
-  runtime: KernelRuntime,
-  task: TaskFile,
+/** The output kind the turn ran under: its recorded kind when it has one. */
+function turnOutputKind(
+  step: FlowStep,
+  flow: FlowDefinition,
+  state: TaskState,
   record: StepRecord,
-  verdict?: string,
-  commit?: string,
-): ParkEvidence {
-  const branch = task.nogit
-    ? undefined
-    : taskBranchNameIfKnown(runtime, task.slug);
-  const effectiveCommit = commit ?? record.commit;
-  return {
-    step: record.step,
-    seq: record.seq,
-    ...(verdict ? { verdict } : {}),
-    ...(branch !== undefined ? { branch } : {}),
-    ...(effectiveCommit ? { commit: effectiveCommit } : {}),
-  };
+): OutputKind {
+  return record.outputKind !== undefined
+    ? outputKindForName(record.outputKind)
+    : stepOutputKind(step, flow, state);
 }
 
 interface StopResults {
@@ -130,9 +104,8 @@ function fallback(results: StopResults): TaskActionResult {
 }
 
 /**
- * A valid outcome is kept even when the turn stopped on infra or was
- * cancelled: the record still carries the outcome and derive advances on it.
- * Only a turn with no outcome is a pure infra/cancelled stop.
+ * Settles one finished turn: transport stop results, ending concerns, upscope
+ * escalation, last-call debt, the derived park or finish, and owed gates.
  */
 export async function handleStepResult(
   runtime: KernelRuntime,
@@ -148,62 +121,168 @@ export async function handleStepResult(
   stop: StepRecord["stop"],
   outcome: StepRecord["outcome"],
 ): Promise<TaskActionResult> {
-  const meta = taskMeta(task, state, iteration);
+  const meta = taskMeta(task, state, iteration, flow);
   const results = stopResults(stop);
   if (results.infra && !outcome) return results.infra;
   if (results.cancelled && !outcome) return results.cancelled;
   if (stop?.kind === "truncated") return {};
-  if (stop?.kind === "refusal") {
-    await appendPark(
-      runtime.store,
-      meta,
-      makeCause("refused", stop.details ?? "no details"),
-      parkEvidence(runtime, task, record, "refused", state.commit),
-    );
-    return fallback(results);
-  }
-  if (
-    await settleOutcome(
+  const kind =
+    outcome !== undefined
+      ? turnOutputKind(step, flow, state, record)
+      : undefined;
+  const decision =
+    outcome !== undefined && kind !== undefined
+      ? kind.decide(outcome)
+      : undefined;
+  if (outcome !== undefined && kind !== undefined) {
+    await settleTurnSideEffects(
       runtime,
       task,
       step,
-      flow,
       state,
+      flow,
       meta,
-      outcome,
-      prior,
       record,
-    )
-  )
-    return fallback(results);
-  const gated = await settleGates(
-    runtime,
-    task,
-    step,
-    flow,
-    state,
-    meta,
-    worktree,
-    preexisting,
-    prior,
-    record,
-    outcome,
+      kind,
+      outcome,
+      decision,
+    );
+  }
+  const recs = (await runtime.store.listRecords()).filter(
+    (r) => r.slug === task.slug && r.seq <= record.seq,
   );
+  const derived = derive([task], recs, { [task.flow]: flow }).tasks[task.slug];
+  const settlerTurn =
+    state.pendingSignal !== undefined &&
+    step.id === stoppedTaskSettlerStep(flow).id;
+  if (derived?.park !== undefined) {
+    if (!settlerTurn)
+      await writeDerivedPark(runtime, task, state, meta, derived);
+  } else if (
+    outcome !== undefined &&
+    kind !== undefined &&
+    decision?.kind === "end" &&
+    decision.why === "already-done"
+  ) {
+    await writeAlreadyDone(runtime, task, state, meta, record, kind, outcome);
+  }
+  const settlerGateSkip = settlerTurn;
+  const gated = settlerGateSkip
+    ? {}
+    : await settleGates(
+        runtime,
+        task,
+        state,
+        flow,
+        meta,
+        worktree,
+        preexisting,
+        prior,
+        derived,
+      );
   const base = fallback(results);
   return base.infra || base.cancelled ? base : gated;
 }
 
-/** Review and adjudicator settlement: reject at the bound parks, approved concerns become debt. */
-async function settleReviewOutcome(
+/** Outcomes that leave a record of their own beyond the turn itself. */
+async function settleTurnSideEffects(
   runtime: KernelRuntime,
   task: TaskFile,
   step: FlowStep,
+  state: TaskState,
   flow: FlowDefinition,
+  meta: TaskMeta,
+  record: StepRecord,
+  kind: OutputKind,
+  outcome: NonNullable<StepRecord["outcome"]>,
+  decision: Decision | undefined,
+): Promise<void> {
+  if (kind.upscope(outcome) !== undefined) {
+    noteUpscopeRaise(runtime, task);
+  }
+  if (decision?.kind === "end") {
+    await settleEndingConcern(
+      runtime,
+      task,
+      state,
+      meta,
+      record,
+      kind,
+      outcome,
+      decision,
+    );
+    return;
+  }
+  if (
+    state.pendingSignal !== undefined &&
+    step.id === stoppedTaskSettlerStep(flow).id
+  ) {
+    if (
+      isLastStoppedTaskSettlerCall(flow, state.settlerCalls ?? 0) &&
+      decision?.kind === "pass" &&
+      outcome.concerns.some((c) => c.dismiss !== "immaterial")
+    ) {
+      await appendDebt(
+        runtime.store,
+        meta,
+        outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
+        outcome.summary,
+        "last-call settler concerns recorded as debt",
+      );
+    }
+    return;
+  }
+  if (kind.review || kind.adjudicates) {
+    await settleReviewDebt(runtime, step, state, meta, outcome, kind, decision);
+  }
+}
+
+/** The evidence a stopping ending's concern cites: seam, branch and head. */
+function endingEvidence(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  record: StepRecord,
+  commit: string | undefined,
+): string {
+  const head = record.commit ?? commit;
+  return [
+    `seam ${task.slug}`,
+    ...(task.nogit
+      ? []
+      : [`branch ${taskBranchNameIfKnown(runtime, task.slug) ?? "none"}`]),
+    ...(head ? [`head ${head}`] : []),
+  ].join("; ");
+}
+
+/** A stopping ending raises its concern once; the engine routes the park. */
+async function settleEndingConcern(
+  runtime: KernelRuntime,
+  task: TaskFile,
   state: TaskState,
   meta: TaskMeta,
-  outcome: StepRecord["outcome"],
-  prior: readonly StepRecord[],
   record: StepRecord,
+  kind: OutputKind,
+  outcome: StepRecord["outcome"],
+  decision: Extract<Decision, { kind: "end" }>,
+): Promise<void> {
+  if (decision.why === "already-done") return;
+  const concern = kind.endConcern(
+    task.slug,
+    outcome,
+    endingEvidence(runtime, task, record, state.commit),
+  );
+  if (concern !== undefined) {
+    await appendEndingConcern(runtime.store, meta, concern);
+  }
+}
+
+/** Review and adjudicator last-call concerns become debt. */
+async function settleReviewDebt(
+  runtime: KernelRuntime,
+  step: FlowStep,
+  state: TaskState,
+  meta: TaskMeta,
+  outcome: NonNullable<StepRecord["outcome"]>,
   kind: OutputKind,
   decision: Decision | undefined,
 ): Promise<void> {
@@ -211,26 +290,7 @@ async function settleReviewOutcome(
     step,
     launchCounts(state.launches, step.id).changeRequests,
   );
-  if (
-    decision?.kind === "changes" &&
-    decision.reject === true &&
-    rejectParked(task, flow, prior, record)
-  ) {
-    await appendPark(
-      runtime.store,
-      meta,
-      makeCause("change-requests-exhausted", outcome?.summary ?? "no summary"),
-      parkEvidence(runtime, task, record, "reject", state.commit),
-    );
-    return;
-  }
-  if (
-    !(kind.adjudicates || lastCall) ||
-    decision?.kind !== "pass" ||
-    outcome === undefined
-  ) {
-    return;
-  }
+  if (!(kind.adjudicates || lastCall) || decision?.kind !== "pass") return;
   const concerns = outcome.concerns.filter((c) => c.dismiss !== "immaterial");
   if (concerns.length === 0) return;
   await appendDebt(
@@ -244,162 +304,91 @@ async function settleReviewOutcome(
   );
 }
 
-/** True when the step kind settled the record itself (ending, park, debt, or a waited verdict). */
-async function settleOutcome(
+/** The record the derived task wants for its park, written once by its turn. */
+async function writeDerivedPark(
   runtime: KernelRuntime,
   task: TaskFile,
-  step: FlowStep,
-  flow: FlowDefinition,
   state: TaskState,
   meta: TaskMeta,
-  outcome: StepRecord["outcome"],
-  prior: readonly StepRecord[],
+  derived: TaskState,
+): Promise<void> {
+  const cause = derived.park;
+  if (cause === undefined) return;
+  const commit = derived.parkEvidence?.commit ?? derived.commit ?? state.commit;
+  const branch = task.nogit
+    ? undefined
+    : taskBranchNameIfKnown(runtime, task.slug);
+  await appendPark(runtime.store, meta, cause, {
+    ...derived.parkEvidence,
+    ...(branch !== undefined ? { branch } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+  });
+}
+
+/** An already-done ending finishes at once with its cause on the record. */
+async function writeAlreadyDone(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  state: TaskState,
+  meta: TaskMeta,
   record: StepRecord,
-): Promise<boolean> {
-  const kind = stepOutputKind(step, flow, state);
+  kind: OutputKind,
+  outcome: NonNullable<StepRecord["outcome"]>,
+): Promise<void> {
   const decision = kind.decide(outcome);
-  if (kind.upscope(outcome) !== undefined) {
-    noteUpscopeRaise(runtime, task);
-  }
-  if (decision?.kind === "end") {
-    await settleStoppingEnding(
-      runtime,
-      task,
-      state,
-      meta,
-      record,
-      kind,
-      decision,
-      outcome,
-      parkEvidence(
-        runtime,
-        task,
-        record,
-        decision.why,
-        record.commit ?? state.commit,
-      ),
-    );
-    return true;
-  }
-  // The settler turn's verdict is read by derive against its signal, never
-  // parked or debited here — but an approve on the last call still leaves its
-  // material concerns as debt.
-  if (
-    state.pendingSignal !== undefined &&
-    step.id === stoppedTaskSettlerStep(flow).id
-  ) {
-    if (
-      isLastStoppedTaskSettlerCall(flow, state.settlerCalls ?? 0) &&
-      decision?.kind === "pass" &&
-      outcome !== undefined &&
-      outcome.concerns.some((c) => c.dismiss !== "immaterial")
-    ) {
-      await appendDebt(
-        runtime.store,
-        meta,
-        outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
-        outcome.summary,
-        "last-call settler concerns recorded as debt",
-      );
-    }
-    return false;
-  }
-  if (kind.qa) return decision?.kind !== "pass";
-  if (kind.review || kind.adjudicates) {
-    await settleReviewOutcome(
-      runtime,
-      task,
-      step,
-      flow,
-      state,
-      meta,
-      outcome,
-      prior,
-      record,
-      kind,
-      decision,
-    );
-    return true;
-  }
-  return false;
+  if (decision?.kind !== "end" || decision.why !== "already-done") return;
+  await appendFinish(
+    runtime.store,
+    runtime.repoPaths.map((p) => p.goalCheckout),
+    { ...meta, cause: decisionCause(kind, outcome, decision) },
+    task,
+    record.commit ?? state.commit,
+  );
+  await reclaimTaskTree(runtime, task.slug);
 }
 
 /**
- * An upscope is not a park: the delivered part continues through
- * gates/QA/review/merge, and the kernel records the remainder at landing.
- * A standalone task also rewrites the front class to bigger, which admits the
- * architect consult; a missing class or an already-bigger one has nothing to
- * rewrite.
+ * Gates run after a productive turn when the pure engine derived that the
+ * task's next phase is checks: before an acceptance step, before landing, and
+ * after a repair or QA edit. The prior records plus this turn are the whole
+ * input, so the decision is the same one a restart makes.
  */
-function noteUpscopeRaise(runtime: KernelRuntime, task: TaskFile): void {
-  const cls = readFrontClass(runtime);
-  if (cls === null || cls.class === "bigger") return;
-  if (cls.slug === task.slug) escalateFrontClassToBigger(runtime);
-}
-
-// The reducer owns the bound decision: a reject parks exactly when the
-// reduced task reports the change-requests-exhausted park for this turn's record.
-function rejectParked(
-  task: TaskFile,
-  flow: FlowDefinition,
-  prior: readonly StepRecord[],
-  record: StepRecord,
-): boolean {
-  const recs = [...prior.filter((r) => r.slug === task.slug), record];
-  return (
-    reduceTask(task, recs, flow).park?.kind === "change-requests-exhausted"
-  );
-}
-
-/**
- * Whether the reducer's empty-fix debounce owns this turn's outcome: the
- * first consecutive zero-edit stays on its fix turn and the second fails
- * with the empty-diff signal, so neither dispatches gates here. The
- * reminder branch requires the streak, so an edited DAG fix landing on
- * the next ready step still gates.
- */
-function skipGatesForEmptyFix(
-  task: TaskFile,
-  flow: FlowDefinition,
-  prior: readonly StepRecord[],
-  record: StepRecord,
-): boolean {
-  const recs = [...prior.filter((r) => r.slug === task.slug), record];
-  const reduction = reduceTask(task, recs, flow);
-  if (
-    reduction.phase === stoppedTaskSettlerStep(flow).id &&
-    reduction.pendingSignal?.kind === "empty-diff"
-  )
-    return true;
-  return (
-    reduction.emptyFixStreak === 1 &&
-    reduction.phase !== "checks" &&
-    !reduction.pendingSignal &&
-    !reduction.park
-  );
-}
-
-/** Gates run after a productive turn; QA may already have judged the same tree. */
 async function settleGates(
   runtime: KernelRuntime,
   task: TaskFile,
-  step: FlowStep,
-  flow: FlowDefinition,
   state: TaskState,
+  flow: FlowDefinition,
   meta: TaskMeta,
   worktree: string,
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
-  record: StepRecord,
-  outcome: StepRecord["outcome"],
+  derived: TaskState | undefined,
 ): Promise<TaskActionResult> {
-  if (
-    state.pendingSignal !== undefined &&
-    step.id === stoppedTaskSettlerStep(flow).id
-  )
+  if (derived?.phase !== "checks" && derived?.gatesDue !== true) {
     return {};
-  if (!checksDue(flow, step.id)) return {};
-  if (skipGatesForEmptyFix(task, flow, prior, record)) return {};
+  }
+  if (
+    derived?.phase === "finish" ||
+    derived?.phase === "parked" ||
+    derived?.phase === "held" ||
+    derived?.phase === "done"
+  ) {
+    return {};
+  }
+  if (
+    (derived.phase === stoppedTaskSettlerStep(flow).id &&
+      derived.pendingSignal?.kind === "empty-diff") ||
+    (derived.emptyFixStreak === 1 &&
+      derived.phase !== "checks" &&
+      derived.pendingSignal === undefined &&
+      derived.mergeRepair !== true &&
+      derived.park === undefined)
+  ) {
+    return {};
+  }
+  if (derived.pendingSignal !== undefined) {
+    return {};
+  }
   // Every check starts from a tree that includes the goal head, including the
   // gates a turn earns: a conflict hands the flow the one extra dev turn.
   if (await branchSyncDue(runtime, task)) {
@@ -416,16 +405,6 @@ async function settleGates(
       return recordSyncSetupFailure(runtime, meta, synced.detail);
     }
   }
-  // QA may accept the very tree the preceding checks judged. Its own edits
-  // change the tree, so they still gate before the reviewer reads them.
-  const kind = stepOutputKind(step, flow, state);
-  const decision = kind.decide(outcome);
-  const qaJudgedTree =
-    kind.qa &&
-    decision?.kind === "pass" &&
-    record.tree !== undefined &&
-    record.tree === lastGreenChecksTree(prior, task.slug);
-  if (qaJudgedTree) return {};
   const gated = await runTaskGates(
     runtime,
     task,
@@ -440,24 +419,18 @@ async function settleGates(
   );
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };
-  if (state.resolving === true) {
-    // One resolve, then the checks own the verdict: a resolution that breaks a
-    // gate parks instead of spending a blind fix loop on a branch already
-    // passed review.
-    const red = redGateCause(gated.checks, preexisting);
-    if (red)
-      await appendPark(
-        runtime.store,
-        meta,
-        red,
-        parkEvidence(
-          runtime,
-          task,
-          record,
-          outcomeDecisionLabel(outcome),
-          record.commit,
-        ),
-      );
-  }
   return {};
+}
+
+/**
+ * An upscope is not a park: the delivered part continues through
+ * gates/QA/review/merge, and the kernel records the remainder at landing.
+ * A standalone task also rewrites the front class to bigger, which admits the
+ * architect consult; a missing class or an already-bigger one has nothing to
+ * rewrite.
+ */
+function noteUpscopeRaise(runtime: KernelRuntime, task: TaskFile): void {
+  const cls = readFrontClass(runtime);
+  if (cls === null || cls.class === "bigger") return;
+  if (cls.slug === task.slug) escalateFrontClassToBigger(runtime);
 }

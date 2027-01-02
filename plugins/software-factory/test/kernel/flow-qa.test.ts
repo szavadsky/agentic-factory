@@ -6,7 +6,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { launchKindOf } from "../../src/kernel/launch-kind.js";
 import { qaReportOf } from "../../src/kernel/output-kind.js";
 import type { StepRecord } from "../../src/kernel/types.js";

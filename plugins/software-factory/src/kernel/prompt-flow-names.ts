@@ -3,6 +3,9 @@
 /** The repair ask a step renders when neither it nor the process names one. */
 export const DEFAULT_REPAIR_PROMPT = "delivery-repair";
 
+/** The front classification prompt the kernel selects. */
+export const FRONT_TYPE_PROMPT = "front-type";
+
 /** Adds a step's prompt, repair ask and unfinished-turn ask; script-only steps name none. */
 export function addPrompt(
   names: Set<string>,

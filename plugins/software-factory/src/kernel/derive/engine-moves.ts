@@ -1,34 +1,15 @@
 /** The few ways a task moves. Every rule is written in terms of these. */
-import { makeCause } from "../src/kernel/cause.js";
-import { phaseAfter } from "../src/kernel/derive-task-facts.js";
-import { changeTargetStep, repairStart } from "../src/kernel/flow-steps.js";
-import { outcomeDecisionLabel } from "../src/kernel/output-kind.js";
+import { makeCause } from "../cause.js";
+import { phaseAfter } from "./facts.js";
+import { changeTargetStep, repairStart } from "../flow-steps.js";
+import { outcomeDecisionLabel } from "../output-kind.js";
 import {
   emptyLaunches,
   isAcceptanceStep,
   isLastReviewCall,
-} from "../src/kernel/review.js";
-import type {
-  Cause,
-  FlowStep,
-  PendingSignal,
-  StepRecord,
-} from "../src/kernel/types.js";
-import type {
-  Departure,
-  Flow,
-  FlowState,
-  PendingGate,
-  Resume,
-} from "./replay-flow-types.js";
-
-export function depart(
-  state: FlowState,
-  record: StepRecord,
-  intent: Departure["intent"],
-) {
-  state.departures = [...state.departures, { seq: record.seq, intent }];
-}
+} from "../review.js";
+import type { Cause, FlowStep, PendingSignal, StepRecord } from "../types.js";
+import type { Flow, FlowState, PendingGate, Resume } from "./engine-types.js";
 
 export const halted = (state: FlowState) =>
   state.park !== undefined || state.hold !== undefined;
@@ -58,11 +39,10 @@ export function parkWith(state: FlowState, record: StepRecord, cause: Cause) {
 }
 
 /** The stuck step could not decide: hold for the operator, never park. */
-export function hold(state: FlowState, record: StepRecord, message: string) {
+export function hold(state: FlowState, _record: StepRecord, message: string) {
   state.hold = message;
   state.phase = "held";
   state.signal = null;
-  depart(state, record, "OneFlowEngine");
 }
 
 export function raise(

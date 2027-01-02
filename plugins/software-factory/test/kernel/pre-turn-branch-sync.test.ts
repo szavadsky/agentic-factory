@@ -367,27 +367,14 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     );
     expect(red?.checks?.some((check) => check.name === "red")).toBe(true);
     const waiting = (await deriveState(runtime)).tasks.delta!;
-    expect(waiting.gateFix).toBeUndefined();
-    expect(waiting.phase).toBe("stopped-task-settler");
-    expect(waiting.pendingSignal?.kind).toBe("gates");
+    expect(waiting.gateFix).toBe(true);
+    expect(waiting.phase).toBe("implement");
+    expect(waiting.pendingSignal).toBeUndefined();
 
-    // The red buys one extra dev turn; it adds the file the gate expects and
-    // the normal check and flow continue. The goal file itself stays: the
-    // sync-preservation rule forbids the task from dropping a goal change.
-    harness.script(
-      (req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "the merged red is broken by the task branch",
-            verdict: "changes",
-          }),
-        );
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ step: "stopped-task-settler" }) },
-    );
-    await runStep(runtime, delta, "stopped-task-settler");
+    // The red buys one extra dev turn directly in implement; it adds the
+    // file the gate expects and the normal check and flow continue. The
+    // goal file itself stays: the sync-preservation rule forbids the task
+    // from dropping a goal change.
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "f.txt"), "fixed\n", "utf8");
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v3\n", "utf8");

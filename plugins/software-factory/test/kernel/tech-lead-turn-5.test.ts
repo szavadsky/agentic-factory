@@ -21,6 +21,7 @@ import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptConfirmStopping,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -41,7 +42,6 @@ const ALIASES = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
-
 function registerTechLeadPart11(): void {
   it("skips the tech lead when the goal has no plan", async () => {
     await runDispatchScenario({
@@ -67,7 +67,7 @@ function registerTechLeadPart11(): void {
           ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
           return fakeTurnResult(req);
         });
-
+        scriptConfirmStopping(harness, "beta");
         scriptStallLeave(harness, ["beta"], undefined, () => ctx.runtime);
       },
       assert: ({ dispatch: result, records }) => {

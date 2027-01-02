@@ -289,18 +289,6 @@ describe("empty diff", () => {
             );
             return fakeTurnResult(req);
           });
-          harness.script(
-            (req, ctx) => {
-              ctx.writeOutcome(
-                integrated({
-                  summary: "unit may be the task; fix round",
-                  verdict: "changes",
-                }),
-              );
-              return fakeTurnResult(req);
-            },
-            { when: whenTurn({ step: "stopped-task-settler" }) },
-          );
           harness.script((req, ctx) => {
             // Writes nothing: the failure did not reproduce.
             ctx.writeOutcome(
@@ -353,9 +341,8 @@ describe("empty diff", () => {
         assert: ({ dispatch, harness, records, state }) => {
           expect(dispatch.reason).toBe("boundary");
           expect(state.tasks.task!.status).toBe("merged");
-          // Implement, the settler\u2019s changes, two empty fixes, the
-          // settler\u2019s approve, QA, review.
-          expect(harness.calls).toHaveLength(7);
+          // Implement, two empty fixes, the settler’s approve, QA, review.
+          expect(harness.calls).toHaveLength(6);
 
           const checks = records.filter(
             (r) => r.slug === "task" && r.step === "checks",
@@ -393,18 +380,6 @@ describe("empty diff", () => {
           );
           return fakeTurnResult(req);
         });
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              integrated({
-                summary: "the missing report is the task's; fix it",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "stopped-task-settler" }) },
-        );
         harness.script((req, ctx) => {
           fs.mkdirSync(path.join(req.cwd!, ".factory/spikes"), {
             recursive: true,
@@ -436,7 +411,7 @@ describe("empty diff", () => {
         // The spike finished and its missing report earned a gate fix.
         expect(state.tasks.probe!.status).toBe("finished");
         expect(state.tasks.probe!.cause).toBeUndefined();
-        expect(harness.calls.length).toBe(4);
+        expect(harness.calls.length).toBe(3);
         expect(
           records.filter((r) => r.slug === "probe" && r.step === "park"),
         ).toEqual([]);

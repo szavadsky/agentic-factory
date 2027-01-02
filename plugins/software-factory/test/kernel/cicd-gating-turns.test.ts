@@ -221,6 +221,21 @@ printf 'outcome: cannot close\\nsummary: still red\\n'`,
             state.cicdConcern !== undefined &&
             state.cicdConcern.blocking !== false;
         }
+        if (slug === "reopened" && step === "implement") {
+          fs.writeFileSync(
+            path.join(req.cwd!, "reopened.txt"),
+            "reopened v2\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "reopened implemented",
+              changeSummary: "update reopened.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        }
         return handleStandardTaskStep(req, ctx, slug!, step!);
       },
       { fallback: true },

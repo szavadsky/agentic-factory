@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
 import { cause, checksRecord, rec, script, task } from "./helpers.js";
-import { scriptSettler, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { integrated } from "./test-env.js";
 
@@ -222,8 +222,9 @@ describe("configured flow steps", () => {
       },
     ]);
     const signalled = reduceTask(flowTask, [crafted, red], flow);
-    expect(signalled.phase).toBe("judge");
-    expect(signalled.pendingSignal?.kind).toBe("gates");
+    expect(signalled.phase).toBe("craft");
+    expect(signalled.gateFix).toBe(true);
+    expect(signalled.pendingSignal).toBeUndefined();
     const granted = reduceTask(
       flowTask,
       [
@@ -348,10 +349,6 @@ describe("configured flow steps", () => {
           },
           { when: whenTurn({ step: "patch" }) },
         );
-        scriptSettler(harness, {
-          summary: "grant the gate fix",
-          verdict: "changes",
-        });
         harness.script(
           (req, ctx) => {
             fs.writeFileSync(
@@ -385,7 +382,6 @@ describe("configured flow steps", () => {
         expect(agentSteps(records)).toEqual([
           "draft",
           "patch",
-          "stopped-task-settler",
           "patch",
           "review",
         ]);

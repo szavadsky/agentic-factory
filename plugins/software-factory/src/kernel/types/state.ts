@@ -155,6 +155,12 @@ export interface TaskState {
   syncRetry?: boolean;
   /** The verdict-edit delta this task carries into its next settler turn. */
   verdictEdit?: VerdictEditDelta;
+  /** The latest turn owes gates whose phase is not `checks`. */
+  gatesDue?: boolean;
+  /** The latest gate repair is re-checking a failed merge landing. */
+  mergeRepair?: boolean;
+  /** The latest turn is the first zero-edit the debounce reminded. */
+  emptyFixStreak?: number;
 }
 
 export type GoalStatus = "active" | "done" | "blocked";
@@ -357,7 +363,7 @@ export type Action =
   | { kind: "dev-pipeline"; slug: string; concernSeq: number }
   | { kind: "checks"; slug: string }
   | { kind: "merge"; slug: string }
-  | { kind: "finish"; slug: string }
+  | { kind: "finish"; slug: string; cause?: Cause }
   | { kind: "park"; slug: string; cause: Cause }
   | { kind: "boundary" }
   | { kind: "exit"; reason: string };

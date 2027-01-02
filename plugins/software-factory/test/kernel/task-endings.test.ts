@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { offeredOutcomeSchema } from "../../src/kernel/invocation-schema.js";
 import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
@@ -210,7 +210,7 @@ describe("task-endings flow execution", () => {
     it(`no-commit (${why}) raises a concern and holds only dependents`, async () => {
       await runDispatchScenario({
         tasks: [
-          task("target"),
+          task("target", { flow: "just-implement" }),
           task("dependent", { deps: ["target"] }),
           task("unrelated"),
         ],
@@ -258,10 +258,10 @@ describe("task-endings flow execution", () => {
     });
   }
 
-  it("do-not-integrate ends immediately, raises a concern, keeps the branch, and holds only dependents", async () => {
+  it("do-not-integrate ends immediately without a reviewer, raises a concern, keeps the branch, and holds only dependents", async () => {
     await runDispatchScenario({
       tasks: [
-        task("target"),
+        task("target", { flow: "just-implement" }),
         task("dependent", { deps: ["target"] }),
         task("unrelated"),
       ],

@@ -1,6 +1,5 @@
 /** The derive entry point. */
 
-import { reduceTask } from "../derive-task.js";
 import { deriveCicdIncidents } from "../dev-cicd-incidents.js";
 import type { DevCicdGateCatalog } from "../dev-cicd-types.js";
 import { bySeq } from "../record-time.js";
@@ -42,16 +41,6 @@ export function derive(
   flows: Record<string, FlowDefinition> = {},
   gateCatalog?: DevCicdGateCatalog,
 ): State {
-  return deriveWithTaskReducer(reduceTask, tasks, records, flows, gateCatalog);
-}
-
-export function deriveWithTaskReducer(
-  reducer: typeof reduceTask,
-  tasks: TaskFile[],
-  records: StepRecord[],
-  flows: Record<string, FlowDefinition>,
-  gateCatalog?: DevCicdGateCatalog,
-): State {
   const sorted = [...records].sort(bySeq);
   const iteration = latestIteration(sorted);
   const hasArchitectDecisionThisIteration = hasArchitectDecision(
@@ -60,13 +49,12 @@ export function deriveWithTaskReducer(
   );
 
   const statuses = new Map<string, TaskStatus>();
-  const reductions = reduceTasks(tasks, sorted, flows, statuses, reducer);
+  const reductions = reduceTasks(tasks, sorted, flows, statuses);
   const orphans = reduceOrphans(
     sorted,
     new Set(tasks.map((task) => task.slug)),
     flows,
     statuses,
-    reducer,
   );
 
   const taskStates: Record<string, TaskState> = {};

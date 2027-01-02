@@ -39,8 +39,6 @@ const EXACT_FILES = new Set([
 ]);
 
 const TASK_LEG_FAMILIES = [
-  /^src\/kernel\/derive-task\.ts$/,
-  /^src\/kernel\/derive-task-[^/]+\.ts$/,
   /^src\/kernel\/derive\/[^/]+\.ts$/,
   /^src\/kernel\/flow-[^/]+\.ts$/,
   /^src\/kernel\/integrate\/[^/]+\.ts$/,

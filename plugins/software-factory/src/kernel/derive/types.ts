@@ -1,7 +1,18 @@
 /** Shapes the derivation reads out of records and returns to callers. */
 
-import type { reduceTask } from "../derive-task.js";
-import type { ConcernId } from "../types.js";
+import type {
+  ConcernId,
+  PendingSignal,
+  StepLaunches,
+  TaskStatus,
+} from "../types.js";
+import type {
+  Cause,
+  ParkEvidence,
+  ReviewVerdict,
+  TaskPhase,
+} from "../types.js";
+import type { VerdictEditDelta } from "../verdict-edit-types.js";
 
 /** One debt-kind concern the kernel recorded, with the id ingest assigned it. */
 export interface OpenDebt {
@@ -17,7 +28,42 @@ export interface OpenDebt {
   earlier?: string;
 }
 
-export type TaskReduction = ReturnType<typeof reduceTask>;
+/** The last terminal fact a slug's records carry. */
+export interface TerminalFact {
+  status: TaskStatus;
+  cause?: Cause;
+  commit?: string;
+  parkEvidence?: ParkEvidence;
+}
+
+export interface TaskReduction {
+  terminal: TerminalFact | null;
+  phase: TaskPhase;
+  round: number;
+  launches: Record<string, StepLaunches>;
+  turns: number;
+  started: boolean;
+  verdict?: ReviewVerdict;
+  commit?: string;
+  park?: Cause;
+  parkEvidence?: ParkEvidence;
+  gateFix?: boolean;
+  gateLastCall?: boolean;
+  emptyFixStreak?: number;
+  verdictEdit?: VerdictEditDelta;
+  settlerCalls: number;
+  pendingSignal?: PendingSignal;
+  resolving?: boolean;
+  syncRetry?: boolean;
+  /** A stuck step that could not decide holds the task for the operator. */
+  hold?: string;
+  /** The finish cause an `already-done` ending records on its finish action. */
+  finishCause?: Cause;
+  /** The latest turn owes gates whose phase is not `checks` (DAG and repair steps). */
+  gatesDue?: boolean;
+  /** The latest gate repair is re-checking a failed merge landing. */
+  mergeRepair?: boolean;
+}
 
 export interface OrphanReductions {
   slugs: Set<string>;

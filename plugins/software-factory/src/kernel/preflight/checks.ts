@@ -12,7 +12,7 @@ import { isMultiRepoBackEnd } from "../config.js";
 import type { Finding } from "../findings.js";
 import { formatFindings } from "../findings.js";
 import { allFlowSteps } from "../flow-steps.js";
-import { isTrivialFlow } from "../front-type.js";
+import { isTrivialFlow } from "../front-flow.js";
 import {
   outcomeSchemaFor,
   outcomeSchemaNames,

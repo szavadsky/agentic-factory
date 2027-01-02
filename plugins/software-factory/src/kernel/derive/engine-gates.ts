@@ -4,7 +4,7 @@ import {
   isRecoverySealedCrash,
   isTimeoutOrCrashStop,
   makeCause,
-} from "../src/kernel/cause.js";
+} from "../cause.js";
 import {
   failingChecksText,
   failingNames,
@@ -12,28 +12,24 @@ import {
   parkedGateNames,
   redChecksText,
   sameFailingSet,
-} from "../src/kernel/derive-task-facts.js";
-import { gateAdjudicationCoverage } from "../src/kernel/gate-adjudication.js";
-import {
-  attributedFailures,
-  isInfraCheck,
-} from "../src/kernel/gate-predicates.js";
-import { outcomeHasAnswer } from "../src/kernel/output-kind.js";
+} from "./facts.js";
+import { gateAdjudicationCoverage } from "../gate-adjudication.js";
+import { attributedFailures, isInfraCheck } from "../gate-predicates.js";
+import { outcomeHasAnswer } from "../output-kind.js";
 import {
   isSettlerRecord,
   SYNC_REFUSED_EVIDENCE_PREFIX,
-} from "../src/kernel/pending-signal.js";
+} from "../pending-signal.js";
 import {
   checksFixLimit,
   isAcceptanceStep,
   isLastChecksFixCall,
-} from "../src/kernel/review.js";
-import type { CheckResult } from "../src/core/checks/types.js";
-import type { StepRecord } from "../src/kernel/types.js";
+} from "../review.js";
+import type { CheckResult } from "../../core/checks/types.js";
+import type { StepRecord } from "../types.js";
 import {
   clearEmptyFix,
   clearRepair,
-  depart,
   goTo,
   hold,
   parkWith,
@@ -42,8 +38,8 @@ import {
   raiseAt,
   halted,
   toRepairStep,
-} from "./replay-flow-moves.js";
-import type { Flow, FlowState, PendingGate } from "./replay-flow-types.js";
+} from "./engine-moves.js";
+import type { Flow, FlowState, PendingGate } from "./engine-types.js";
 
 /** A live-reported crash; the second on one step goes to the stuck step. */
 export function crashed(flow: Flow, state: FlowState, record: StepRecord) {
@@ -105,14 +101,13 @@ export function gate(flow: Flow, state: FlowState, record: StepRecord) {
   const red = attributedFailures(record.checks);
   if (record.ok !== false) passGate(flow, state, pending);
   else if (red.length > 0 && red.every(isInfraCheck)) return;
-  else redGate(flow, state, record, red, pending);
+  else redGate(flow, state, red, pending);
   state.pending = null;
 }
 
 function redGate(
   flow: Flow,
   state: FlowState,
-  record: StepRecord,
   red: readonly CheckResult[],
   pending: PendingGate,
 ) {
@@ -144,6 +139,19 @@ function redGate(
     passGate(flow, state, pending);
     return;
   }
+  if (
+    pending.mergeAfter &&
+    state.resolveRan &&
+    state.resolvedRecord !== undefined &&
+    red.length > 0
+  ) {
+    parkWith(
+      state,
+      state.resolvedRecord,
+      makeCause("gates", red.map((check) => check.name).join(", ")),
+    );
+    return;
+  }
   const firstRed =
     !coverage?.covered &&
     state.repairs === 0 &&
@@ -171,9 +179,8 @@ function redGate(
     return;
   }
   if (firstRed) {
-    // A red gate goes at once to the repair step; today asks the stuck step first.
-    depart(state, record, "PreTurnBranchSync");
-    depart(state, record, "CiCdFailureAdjudication");
+    // A red gate goes at once to the repair step; the old settler signal stays
+    // restorable when a legacy history carries its record.
     state.skipped = {
       signal: { kind: "gates", evidence: firstEvidence },
       resume: { kind: "checks", pending },
@@ -329,6 +336,7 @@ function conflictedLanding(flow: Flow, state: FlowState, detail: string) {
 /** The conflict handler finished: re-gate, or have outside edits reviewed. */
 export function resolved(flow: Flow, state: FlowState, record: StepRecord) {
   state.resolveRan = true;
+  state.resolvedRecord = record;
   state.resolving = false;
   state.commit = record.commit ?? state.commit;
   if (record.ok && record.tree !== undefined) state.settledTree = record.tree;
