@@ -15,6 +15,37 @@ export const INVENTORY_NAME = "dependency-licenses.json";
 export const UPDATE_INVENTORY_COMMAND =
   "bun scripts/dependency-licenses.ts --update";
 export const LINT_PREFIX = "dependency license lint:";
+export const ROOT_LINT_PREFIX = "root dependency license lint:";
+export const ROOT_POLICY_REL = path.join(
+  "plugins",
+  "software-factory",
+  POLICY_REL,
+);
+export const ROOT_UPDATE_INVENTORY_COMMAND = `${UPDATE_INVENTORY_COMMAND} ../..`;
+
+export interface LicenseProblemLabels {
+  prefix: string;
+  lockfile: string;
+  policy: string;
+  inventory: string;
+  updateCommand: string;
+}
+
+export const PLUGIN_PROBLEM_LABELS: LicenseProblemLabels = {
+  prefix: LINT_PREFIX,
+  lockfile: LOCKFILE_NAME,
+  policy: POLICY_REL,
+  inventory: INVENTORY_NAME,
+  updateCommand: UPDATE_INVENTORY_COMMAND,
+};
+
+export const ROOT_PROBLEM_LABELS: LicenseProblemLabels = {
+  prefix: ROOT_LINT_PREFIX,
+  lockfile: LOCKFILE_NAME,
+  policy: ROOT_POLICY_REL,
+  inventory: INVENTORY_NAME,
+  updateCommand: ROOT_UPDATE_INVENTORY_COMMAND,
+};
 
 export interface LicensePolicy {
   allowedLicenses: string[];
@@ -104,10 +135,13 @@ export function parseLockfile(raw: string): Map<string, LockfileEntry> {
 }
 
 /** Loads and validates `config/dependency-licenses.yaml`. */
-export function loadLicensePolicy(policyFile: string): LicensePolicy {
+export function loadLicensePolicy(
+  policyFile: string,
+  label = POLICY_REL,
+): LicensePolicy {
   const parsed = YAML.parse(fs.readFileSync(policyFile, "utf8")) as unknown;
   if (!isJsonObject(parsed)) {
-    throw new Error(`${POLICY_REL}: expected a YAML mapping`);
+    throw new Error(`${label}: expected a YAML mapping`);
   }
   const asStringList = (key: string): string[] => {
     const val = parsed[key];
@@ -115,7 +149,7 @@ export function loadLicensePolicy(policyFile: string): LicensePolicy {
       !Array.isArray(val) ||
       val.some((item) => typeof item !== "string" || item.trim() === "")
     ) {
-      throw new Error(`${POLICY_REL}: "${key}" must be a list of strings`);
+      throw new Error(`${label}: "${key}" must be a list of strings`);
     }
     return val;
   };
@@ -238,6 +272,7 @@ export function checkSyncProblems(
   rawLock: string,
   lockEntries: ReadonlyMap<string, LockfileEntry>,
   inventory: LicenseInventory,
+  labels: LicenseProblemLabels = PLUGIN_PROBLEM_LABELS,
 ): string[] {
   const problems: string[] = [];
   const missing = [...lockEntries.keys()]
@@ -248,12 +283,12 @@ export function checkSyncProblems(
     .sort();
   for (const spec of missing) {
     problems.push(
-      `${LINT_PREFIX} ${spec} is missing from ${INVENTORY_NAME}; run \`${UPDATE_INVENTORY_COMMAND}\``,
+      `${labels.prefix} ${spec} is missing from ${labels.inventory}; run \`${labels.updateCommand}\``,
     );
   }
   for (const spec of stale) {
     problems.push(
-      `${LINT_PREFIX} ${spec} is in ${INVENTORY_NAME} but not in ${LOCKFILE_NAME}; run \`${UPDATE_INVENTORY_COMMAND}\``,
+      `${labels.prefix} ${spec} is in ${labels.inventory} but not in ${labels.lockfile}; run \`${labels.updateCommand}\``,
     );
   }
   const actualHash = computeLockfileHash(rawLock);
@@ -263,7 +298,7 @@ export function checkSyncProblems(
     inventory.lockfileHash !== actualHash
   ) {
     problems.push(
-      `${LINT_PREFIX} ${LOCKFILE_NAME} changed since ${INVENTORY_NAME} was generated; run \`${UPDATE_INVENTORY_COMMAND}\``,
+      `${labels.prefix} ${labels.lockfile} changed since ${labels.inventory} was generated; run \`${labels.updateCommand}\``,
     );
   }
   return problems;
@@ -274,6 +309,7 @@ export function checkLicenseProblems(
   inventory: LicenseInventory,
   installed: ReadonlyMap<string, string>,
   policy: LicensePolicy,
+  labels: LicenseProblemLabels = PLUGIN_PROBLEM_LABELS,
 ): string[] {
   const problems: string[] = [];
   const allowed = new Set(policy.allowedLicenses);
@@ -285,14 +321,14 @@ export function checkLicenseProblems(
     const installedLicense = installed.get(spec);
     if (installedLicense !== undefined && installedLicense !== entry.license) {
       problems.push(
-        `${LINT_PREFIX} ${spec}: installed license "${installedLicense}" differs from ${INVENTORY_NAME} ("${entry.license}"); run \`${UPDATE_INVENTORY_COMMAND}\``,
+        `${labels.prefix} ${spec}: installed license "${installedLicense}" differs from ${labels.inventory} ("${entry.license}"); run \`${labels.updateCommand}\``,
       );
       continue;
     }
     if (excepted.has(spec)) continue;
     const verdict = evaluateLicense(entry.license, allowed);
     if (!verdict.ok) {
-      problems.push(`${LINT_PREFIX} ${spec}: ${verdict.reason}`);
+      problems.push(`${labels.prefix} ${spec}: ${verdict.reason}`);
     }
   }
   return problems;

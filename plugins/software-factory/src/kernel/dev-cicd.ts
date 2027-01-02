@@ -5,6 +5,7 @@ import { getClock } from "../core/clock.js";
 import { removeTreeSync } from "../core/fs-retry.js";
 import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
 import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
+import { LeaseAbortedError } from "../core/lease-store.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess, type ProcessResult } from "../core/proc.js";
@@ -15,7 +16,6 @@ import {
   RUN_WAITS_PATH_ENV,
   runWaitsMs,
 } from "../core/run-budget.js";
-import { AcquireAborted } from "../core/semaphores.js";
 import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
 import { coalesceRepeat, finishFailedRun } from "./dev-cicd-admission.js";
@@ -494,7 +494,7 @@ export async function runDevPipeline(
   } catch (err) {
     const record = await finishWithInfraError(turn, err);
     // The launch's abort is a cancellation, not a failed pipeline.
-    if (err instanceof AcquireAborted) throw err;
+    if (err instanceof LeaseAbortedError) throw err;
     return { record, ok: false, error: errorMessage(err) };
   }
 }

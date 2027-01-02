@@ -1,0 +1,1 @@
+- Turns, gates, commands and hand-run scripts now wait in one machine-wide lease queue; dispatch takes available capacity without blocking and waiting respects STOP.

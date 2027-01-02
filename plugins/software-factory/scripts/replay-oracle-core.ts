@@ -1,8 +1,10 @@
+import { attributeDifferences } from "./replay-routing.js";
+import type { Departure } from "./replay-flow-types.js";
+import { compareTaskFlow } from "./replay-task-flow.js";
 /**
- * Temporary replay oracle core for the task-leg cutover.
- * Replays recorded histories step by step through a reducer and `next()`,
- * capturing position, pending decision/signal, counts, effects and next action,
- * and verifying crash-restart equivalence after every record.
+ * Temporary replay oracle core for the task-leg cutover: replays histories
+ * through a reducer and `next()`, capturing position, pending signal, counts,
+ * effects and next action, and verifies restart equivalence after every record.
  */
 
 import yaml from "yaml";
@@ -23,6 +25,7 @@ import type {
   ReplayHistory,
   ReplayOptions,
   ReplayRecordMeta,
+  ReplayReducer,
   ReplayResult,
   ReplaySnapshot,
   ReplayTaskSnapshot,
@@ -270,7 +273,7 @@ function pushDiff(
   candidate: unknown,
   slug?: string,
 ): void {
-  if (sameCanonicalJson(baseline, candidate)) return;
+  if (baseline === candidate || sameCanonicalJson(baseline, candidate)) return;
   out.push({
     index: meta.index,
     seq: meta.seq,
@@ -316,15 +319,7 @@ export function diffSnapshots(
   opts: { categoryOverride?: ReplayDiffCategory } = {},
 ): ReplayDifference[] {
   const out: ReplayDifference[] = [];
-  const meta: ReplayRecordMeta = {
-    index: baseline.index,
-    seq: baseline.seq,
-    step: baseline.step,
-    actor: baseline.actor,
-    slug: baseline.slug,
-    round: baseline.round,
-    ended: baseline.ended,
-  };
+  const meta: ReplayRecordMeta = baseline;
   const cat = (normal: ReplayDiffCategory): ReplayDiffCategory =>
     opts.categoryOverride ?? normal;
 
@@ -417,7 +412,7 @@ export function diffSnapshots(
 /**
  * Replays `records` prefix by prefix through `baseline` (default: `derive`).
  * After every record, verifies restart equivalence by replaying a freshly
- * serialized copy of the prefix, and when `candidate` is supplied records
+ * serialized copy of the prefix, and records
  * every difference between baseline and candidate plus candidate restarts.
  */
 export function replayHistory(
@@ -425,15 +420,20 @@ export function replayHistory(
   records: readonly StepRecord[],
   opts: ReplayOptions = {},
 ): ReplayResult {
+  if (!records.length) throw new Error("no records to replay");
+  // Restart verification re-derives every prefix. Bound the total record visits.
+  if (records.length > 2048)
+    throw new Error("replay exceeds 2048 records; select a shorter history");
   const flows = opts.flows ?? shippedReplayFlows();
   const baseline = opts.baseline ?? derive;
-  const candidate = opts.candidate;
+  const candidate = opts.candidate ?? compareTaskFlow;
   const checkRestart = opts.checkRestart !== false;
-
   const snapshots: ReplaySnapshot[] = [];
   const restartDiffs: ReplayDifference[] = [];
   const comparisonDiffs: ReplayDifference[] = [];
-
+  // The built-in reducers are pure: a restart reads one serialized copy.
+  const restarted = cloneJson({ tasks, records, flows });
+  const matchedAt = new Map<string, number>();
   for (let i = 0; i < records.length; i += 1) {
     const rec = records[i]!;
     const meta: ReplayRecordMeta = {
@@ -446,43 +446,44 @@ export function replayHistory(
       ended: rec.endedAt !== undefined,
     };
     const prefix = records.slice(0, i + 1);
-    const baseState = baseline(
-      cloneJson(tasks),
-      cloneJson(prefix),
-      cloneJson(flows),
-    );
-    const baseSnap = snapshotState(baseState, flows, meta);
+    const snapshot = (
+      reduce: ReplayReducer,
+      restart = false,
+      departures?: Map<string, readonly Departure[]>,
+    ) => {
+      const inputs =
+        reduce === derive || reduce === compareTaskFlow
+          ? restart
+            ? restarted
+            : { tasks, flows, records: prefix }
+          : cloneJson({ tasks, flows, records: prefix });
+      return snapshotState(
+        reduce(
+          inputs.tasks,
+          inputs.records.slice(0, i + 1),
+          inputs.flows,
+          opts.gateCatalog,
+          departures,
+        ),
+        flows,
+        meta,
+      );
+    };
+    const baseSnap = snapshot(baseline);
     snapshots.push(baseSnap);
-
+    const departures = new Map<string, readonly Departure[]>();
+    const candSnap = snapshot(candidate, false, departures);
+    const changes = diffSnapshots(baseSnap, candSnap);
+    if (baseline === derive && candidate === compareTaskFlow)
+      attributeDifferences(changes, departures, matchedAt, tasks, rec.seq);
+    comparisonDiffs.push(...changes);
     if (checkRestart) {
-      // Simulate process crash + reload from persisted JSON records.
-      const restartedBase = snapshotState(
-        baseline(cloneJson(tasks), cloneJson(prefix), cloneJson(flows)),
-        flows,
-        meta,
-      );
-      restartDiffs.push(
-        ...diffSnapshots(baseSnap, restartedBase, {
-          categoryOverride: "restart",
-        }),
-      );
-    }
-
-    if (candidate) {
-      const candSnap = snapshotState(
-        candidate(cloneJson(tasks), cloneJson(prefix), cloneJson(flows)),
-        flows,
-        meta,
-      );
-      comparisonDiffs.push(...diffSnapshots(baseSnap, candSnap));
-      if (checkRestart) {
-        const restartedCand = snapshotState(
-          candidate(cloneJson(tasks), cloneJson(prefix), cloneJson(flows)),
-          flows,
-          meta,
-        );
+      for (const [before, reduce] of [
+        [baseSnap, baseline],
+        [candSnap, candidate],
+      ] as const) {
         restartDiffs.push(
-          ...diffSnapshots(candSnap, restartedCand, {
+          ...diffSnapshots(before, snapshot(reduce, true), {
             categoryOverride: "restart",
           }),
         );

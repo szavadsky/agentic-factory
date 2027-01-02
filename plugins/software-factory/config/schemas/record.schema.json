@@ -1364,6 +1364,26 @@
             }
           ]
         },
+        "concernDismissals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "id",
+              "reason"
+            ]
+          }
+        },
         "replies": {
           "type": "array",
           "items": {

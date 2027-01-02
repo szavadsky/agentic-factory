@@ -343,9 +343,9 @@ describe("lease run command lifetime", () => {
     const dbPath = makeDbPath();
     await using lease = await leaseWithCommand(dbPath);
     const ownerDead = probes([200, 300], { 200: "s-200", 300: "s-300" });
-    expect(
-      readLeaseStoreStatus({ dbPath, os: ownerDead }).holds.map((h) => h.id),
-    ).toEqual([lease.id]);
+    const status = readLeaseStoreStatus({ dbPath, os: ownerDead });
+    expect(status.holds.map((h) => h.id)).toEqual([lease.id]);
+    expect(status.holds[0]?.ownerPid).toBe(200);
     await expect(
       acquireLease(
         { ...request(), waitLimitMs: 0 },

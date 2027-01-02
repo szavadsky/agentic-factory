@@ -212,4 +212,102 @@ describe("cheap status writes", () => {
       removeTreeSync(root);
     }
   });
+
+  it("counts iteration-zero agent turns in status.json cost and work", async () => {
+    const root = fs.mkdtempSync(
+      path.join(os.tmpdir(), "factory-status-iter0-"),
+    );
+    try {
+      const store = createFolderStore(path.join(root, "goal"), undefined, {});
+      await store.ensureLayout();
+      writeSealedRecord(
+        store,
+        1,
+        {
+          iteration: 0,
+          step: "report",
+          round: 1,
+          actor: "agent",
+          alias: "pm",
+          model: { id: "fake" },
+        },
+        {
+          usage: usageCosting(0.5, 1000, 200),
+          edits: { files: 1, added: 3, removed: 1 },
+        },
+      );
+      writeSealedRecord(
+        store,
+        2,
+        {
+          iteration: 0,
+          step: "tester",
+          round: 1,
+          actor: "agent",
+          alias: "pm",
+          model: { id: "fake" },
+        },
+        {
+          usage: usageCosting(0.25, 500, 100),
+        },
+      );
+      writeSealedRecord(
+        store,
+        3,
+        { iteration: 0, step: "baseline", round: 1, actor: "script" },
+        { testRuns: 2 },
+      );
+      await writeStatus({
+        store,
+        flows: {},
+        priceSource: hangingPrices(root).source,
+      });
+      const stored = await storedStatus(store);
+      expect(stored.cost.harnessCostUsd).toBeCloseTo(0.75, 10);
+      expect(stored.cost.byRole.report).toEqual({
+        turns: 1,
+        tokens: 1200,
+        harnessCostUsd: 0.5,
+        listCostUsd: null,
+        unpricedTurns: 0,
+      });
+      expect(stored.cost.byRole.tester?.harnessCostUsd).toBeCloseTo(0.25, 10);
+      expect(stored.work.turns).toBe(2);
+      expect(stored.work.edits).toBe(1);
+      expect(stored.work.byRole.report).toEqual({
+        turns: 1,
+        edits: 1,
+        addedLines: 3,
+        removedLines: 1,
+        testRuns: 0,
+      });
+      expect(stored.work.byRole.tester?.turns).toBe(1);
+
+      await store.appendRecord(
+        {
+          iteration: 0,
+          step: "report",
+          round: 1,
+          actor: "agent",
+          alias: "pm",
+          model: { id: "fake" },
+        },
+        {
+          ok: true,
+          usage: usageCosting(0.5, 100, 20),
+        },
+      );
+      await writeStatus({
+        store,
+        flows: {},
+        priceSource: hangingPrices(root).source,
+      });
+      const second = await storedStatus(store);
+      expect(second.work.turns).toBe(3);
+      expect(second.cost.harnessCostUsd).toBeCloseTo(1.25, 10);
+      expect(second.cost.byRole.report?.turns).toBe(2);
+    } finally {
+      removeTreeSync(root);
+    }
+  });
 });

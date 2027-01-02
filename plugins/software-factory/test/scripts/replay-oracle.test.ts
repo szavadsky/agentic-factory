@@ -2,6 +2,20 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import {
+  advance,
+  compileFlow,
+  initialState,
+} from "../../scripts/replay-flow.js";
+import { runReplayOracleCli } from "../../scripts/replay-oracle.js";
+import {
+  parseRecordsOutput,
+  parseReplayHistory,
+  replayHistory,
+  synthesizeTasksFromRecords,
+} from "../../scripts/replay-oracle-core.js";
+import { formatReplayTrace } from "../../scripts/replay-oracle-format.js";
+import type { ReplayReducer } from "../../scripts/replay-oracle-types.js";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -11,16 +25,9 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../src/kernel/types.js";
-import {
-  parseRecordsOutput,
-  parseReplayHistory,
-  replayHistory,
-  synthesizeTasksFromRecords,
-} from "../../scripts/replay-oracle-core.js";
-import { formatReplayTrace } from "../../scripts/replay-oracle-format.js";
-import type { ReplayReducer } from "../../scripts/replay-oracle-types.js";
-import { runReplayOracleCli } from "../../scripts/replay-oracle.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { pipeline, raise } from "../kernel/dev-cicd-raise-helpers.js";
+import { script, task } from "../kernel/helpers.js";
 
 const REPLAY_FIXTURES = path.resolve(import.meta.dir, "../fixtures/replay");
 const DEMO_RECORDS_ROOT = path.resolve(import.meta.dir, "../fixtures/records");
@@ -50,6 +57,64 @@ async function captureConsole(
 }
 
 describe("replay oracle — synthetic histories", () => {
+  it("can branch from a saved turn without spending its launch budget twice", () => {
+    const { tasks, records, flows } = loadFixture("spike-and-edited-flow.json");
+    const task = tasks[0]!;
+    const flow = compileFlow(flows![task.flow]!, task);
+    const state = initialState(flow, null);
+    const initial = structuredClone(state);
+    const event = { kind: "turn" as const, record: records[0]! };
+    const first = advance(flow, state, event);
+    expect(first.turns).toBe(1);
+    expect(state).toEqual(initial);
+    expect(advance(flow, state, event)).toEqual(first);
+    expect(
+      advance(flow, first, {
+        ...event,
+        record: { ...event.record, endedAt: undefined },
+      }),
+    ).toEqual(first);
+    expect(() => replayHistory(tasks, Array(2049).fill(event.record))).toThrow(
+      "exceeds",
+    );
+  });
+
+  it("clears an incident on the repository fallback gate across restart", () => {
+    const tasks = [task("dev-1"), task("dev-2")];
+    const records = [
+      raise(1, "dev-1", { summary: "goal gates red", evidence: "CI red" }),
+      pipeline(2, 1),
+      script(3, {
+        slug: "dev-2",
+        step: "merge-checks",
+        ok: true,
+        checks: [
+          {
+            name: "specs",
+            ok: true,
+            summary: "green",
+            output: "",
+            fingerprint: "specs:green",
+          },
+        ],
+      }),
+    ];
+    const gate = {
+      id: "specs",
+      command: "bun test",
+      format: { junit: "junit.xml" },
+    };
+    const replay = replayHistory(tasks, records, {
+      gateCatalog: { gates: [gate], fallbackGate: gate },
+    });
+    expect(replay.ok).toBe(true);
+    expect(replay.snapshots[1]!.cicdConcern?.concernSeq).toBe(1);
+    expect(replay.snapshots[2]!.cicdConcern).toBeNull();
+    expect(
+      replayHistory(tasks, records).snapshots[2]!.cicdConcern,
+    ).not.toBeNull();
+  });
+
   it("replays happy path with QA change request and unfinished orphan without restart diffs", () => {
     const history = loadFixture("happy-path-and-changes.json");
     const result = replayHistory(history.tasks, history.records);
@@ -98,7 +163,17 @@ describe("replay oracle — synthetic histories", () => {
     const history = loadFixture("pending-signal-and-settler.json");
     const result = replayHistory(history.tasks, history.records);
 
-    expect(result.ok).toBe(true);
+    // PreTurnBranchSync sends the first charged red straight to repair.
+    expect(
+      result.comparisonDiffs.every((d) =>
+        d.intentSlugs?.includes("PreTurnBranchSync"),
+      ),
+    ).toBe(true);
+    expect(
+      result.comparisonDiffs.find((d) => d.path === "tasks.beta.position.phase")
+        ?.candidate,
+    ).toBe("implement");
+    expect(result.comparisonDiffs.every((d) => d.seq === 2)).toBe(true);
     expect(result.restartDiffs).toEqual([]);
 
     // First charged red checks (seq 2) raises a pending gates signal.
@@ -127,7 +202,23 @@ describe("replay oracle — synthetic histories", () => {
     const history = loadFixture("conflict-resolve-and-ending.json");
     const result = replayHistory(history.tasks, history.records);
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(false);
+    // TaskFlowEndings sends a blocked proposal past QA to the reviewer.
+    expect(
+      result.comparisonDiffs.every((d) =>
+        d.intentSlugs?.includes("TaskFlowEndings"),
+      ),
+    ).toBe(true);
+    expect(
+      result.comparisonDiffs
+        .filter((d) => d.path === "tasks.delta.position.phase")
+        .map((d) => d.candidate),
+    ).toEqual(Array(history.records.length - 6).fill("review"));
+    expect(
+      result.comparisonDiffs.every(
+        (d) => d.slug === "delta" || d.path === "actions",
+      ),
+    ).toBe(true);
     expect(result.restartDiffs).toEqual([]);
 
     // Merge conflict (seq 5) moves gamma to resolve.
@@ -303,12 +394,55 @@ describe("replay oracle — factory records integration & failure paths", () => 
         "utf8",
       );
 
+      const goalArgs = ["--repo", repoDir, "--goal"];
+      const goal = await captureConsole(() =>
+        runReplayOracleCli([...goalArgs, "demo", "--json"]),
+      );
+      expect(goal.code).toBe(0);
+      expect(JSON.parse(goal.out).snapshots).toHaveLength(9);
+      fs.mkdirSync(path.join(repoDir, "empty"));
+      fs.writeFileSync(
+        path.join(repoDir, ".factory", "repo.yaml"),
+        yaml.stringify({ artifactRoot: repoDir }),
+      );
+      await expect(runReplayOracleCli([...goalArgs, "empty"])).rejects.toThrow(
+        "no records",
+      );
+      fs.writeFileSync(
+        path.join(repoDir, ".factory", "repo.yaml"),
+        yaml.stringify({ artifactRoot: DEMO_RECORDS_ROOT }),
+      );
+      const file = path.join(repoDir, "records");
+      fs.writeFileSync(file, "[]");
+      await expect(runReplayOracleCli(["--records", file])).rejects.toThrow(
+        "no records",
+      );
       for (const flag of ["--json", ""]) {
         const args = ["records", "--repo", repoDir, "--goal", "demo"];
         if (flag) args.push(flag);
         const printed = await captureConsole(() => dispatch(args));
         expect(printed.code).toBe(0);
 
+        fs.writeFileSync(file, printed.out);
+        const replay = await captureConsole(() =>
+          runReplayOracleCli(["--records", file, "--json"]),
+        );
+        expect(replay.code).toBe(0);
+        expect(JSON.parse(replay.out).snapshots).toHaveLength(9);
+        const stdin = Bun.spawnSync(
+          [
+            process.execPath,
+            "scripts/replay-oracle.ts",
+            "--records",
+            "-",
+            "--json",
+          ],
+          { stdin: Buffer.from(printed.out) },
+        );
+        expect(stdin.exitCode).toBe(0);
+        expect(JSON.parse(stdin.stdout.toString())).toEqual(
+          JSON.parse(replay.out),
+        );
         const records = parseRecordsOutput(printed.out);
         expect(records.length).toBe(9);
         const tasks = synthesizeTasksFromRecords(records);

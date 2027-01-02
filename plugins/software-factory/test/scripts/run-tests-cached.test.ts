@@ -199,6 +199,8 @@ describe("run-tests-cached", () => {
     ".github/workflows/ci.yml",
     "bootstrap/shakedown/run.sh",
     "plugins/self-improve/fixtures/saga/intent.md",
+    "bun.lock",
+    "dependency-licenses.json",
   ];
 
   function treeWithReads(): string {

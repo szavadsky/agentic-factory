@@ -8,10 +8,7 @@ import { formatPlanFinding, numberedPlanFindings } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { architectureTurnOutcomeSchema, KERNEL_TURN_STEPS } from "./outcome.js";
 import { resolveRoleAlias } from "./role-alias.js";
-import {
-  outcomeSchemaPathForGoal,
-  planReturnOutcomeSchema,
-} from "./outcome-schemas.js";
+import { outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { recordReviewNotRun } from "./review-not-run.js";
@@ -451,7 +448,7 @@ async function runArchitectReturnTurn(
       },
       vars: planReturnVars(runtime, opts, plan, session.target, numbered),
       expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
-      outcomeSchema: planReturnOutcomeSchema,
+      outcomeSchema: flowStepSchema(runtime, opts, PLAN_RETURN_STEP),
       settle: canReuseNextIteration(runtime.configs.process, {
         ...launch,
         step: opts.architect ? "subarchitect" : "architect",

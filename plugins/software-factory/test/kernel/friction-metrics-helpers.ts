@@ -226,12 +226,14 @@ async function withFixtureStore<T>(
 export async function written(
   records: StepRecord[],
   tasks: readonly TaskFile[],
+  roleByStep?: Record<string, string>,
 ): Promise<{ one: IterationMetrics; steers: SteerLatency }> {
   return withFixtureStore(tasks, async (store) => {
     await writeMetrics(store, {
       iteration: 1,
       status: "in-progress",
       records,
+      roleByStep,
     });
     return readMetrics(await store.readFile("metrics.yaml"));
   });

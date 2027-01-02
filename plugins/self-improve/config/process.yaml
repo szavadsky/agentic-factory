@@ -6,57 +6,25 @@ projectType: software
 freshSessionWhen:
   statusreview: [{ newIteration: true }]
   codebasereview: [{ newIteration: true }]
+# Only the differences from the shipped architect flow. Later consults run the
+# assessment first; naming `codereview` places it ahead of that step.
 architecture:
   flows:
-    - when: [initial]
-      steps:
-        - {
-            id: codereview,
-            prompt: review-code,
-            role: codereviewer,
-            alias: pre-architect-review,
-          }
-        - {
-            id: deliveryreview,
-            prompt: review-delivery,
-            role: deliveryreviewer,
-            alias: pre-architect-review,
-          }
-        - { id: architect, schema: architect }
-        - { id: planreview, schema: plan-review }
-        - id: pm
     - when: [concerns, iteration-done, steer, relaunch]
       parity: even
       steps:
-        - id: assess
+        - &assess
+          id: assess
           prompt: assess-run
           alias: assess
           deliverable: "previous-run assessment and pack section list"
           preparesPack: true
-        - {
-            id: codereview,
-            prompt: review-code,
-            role: codereviewer,
-            alias: pre-architect-review,
-          }
-        - {
-            id: deliveryreview,
-            prompt: review-delivery,
-            role: deliveryreviewer,
-            alias: pre-architect-review,
-          }
-        - { id: architect, schema: architect }
-        - { id: planreview, schema: plan-review }
-        - id: pm
+        - id: codereview
     # On odd returns, adversarial status and codebase reviews replace the code review.
     - when: [concerns, iteration-done, steer, relaunch]
       parity: odd
       steps:
-        - id: assess
-          prompt: assess-run
-          alias: assess
-          deliverable: "previous-run assessment and pack section list"
-          preparesPack: true
+        - *assess
         - id: statusreview
           prompt: status-review
           role: statusreviewer
@@ -67,12 +35,4 @@ architecture:
           role: codebasereviewer
           alias: pre-architect-review
           deliverable: "adversarial codebase review"
-        - {
-            id: deliveryreview,
-            prompt: review-delivery,
-            role: deliveryreviewer,
-            alias: pre-architect-review,
-          }
-        - { id: architect, schema: architect }
-        - { id: planreview, schema: plan-review }
-        - id: pm
+        - { id: codereview, enabled: false }

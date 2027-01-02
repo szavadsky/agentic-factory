@@ -21,6 +21,7 @@ export const PACK_SECTIONS = [
   "spikeProposals",
   "forwarded",
   "debts",
+  "concernHistory",
   "openRecords",
   "codeMap",
   "infra",

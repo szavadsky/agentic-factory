@@ -69,6 +69,7 @@ it into the repository or a separate one). The goal name must be kebab-case.
   class.yaml                  # the front's classification
   infra.yaml                  # the infra turn's gates, tiers and observed status
   mailbox/{inbox,processed,outbox,holds}/
+  concern-history/{concerns.md,remarkables.md}  # every concern decision and remarkable, kernel-written
   iterations/<n>/{context-pack.md,summary.md,metrics.yaml,plan-bullets.json}
   metrics.yaml
   status.json                 # machine-readable snapshot

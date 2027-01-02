@@ -211,10 +211,17 @@ export interface Lease extends AsyncDisposable {
    */
   bindChild(pid: number): void;
   /**
-   * Binds the command whose recorded process keeps this lease alive after its
-   * owner dies, matching the start time so a reused pid does not.
+   * Lifetime-binds both the command and the original owner, keeping liveness
+   * true while the command runs and across the owner's descendant drain gap,
+   * matching the start time so a reused pid does not.
    */
   bindCommand(pid: number): void;
+  /**
+   * Returns ownership to the creating process after the bound command
+   * exits while its descendants are still draining, so the lease is
+   * again owned by the process that created it.
+   */
+  restoreOwner(): void;
   /** Releases all permits and reservations atomically; idempotent. */
   release(): Promise<void>;
   /** Synchronous release for `process.on("exit", ...)`; idempotent. */

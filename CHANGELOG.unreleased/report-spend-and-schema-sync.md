@@ -1,0 +1,1 @@
+- Status cost and work and the periodic report's goal spend now count iteration-zero agent turns (the tester and report agent), and the schema-validation gate fails when committed `config/schemas` files drift from `factory schemas` output.

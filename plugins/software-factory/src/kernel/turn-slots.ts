@@ -1,9 +1,12 @@
 /**
- * Runtime semaphore slots for task turns: script-only work holds the script
- * semaphore, while the agentic step, harness, subscription and overall counts
- * are held only while an agent turn actually runs.
+ * Machine-wide turn slots: script-only work holds the script lease, while the
+ * agentic step, harness, subscription and overall counts are held by a turn's
+ * store lease from the moment a tier fits until the turn switches back to
+ * script work or disposes.
  */
-import type { Release, SlotHold } from "../core/semaphores-types.js";
+import { readLeaseStoreStatus } from "../core/lease-store.js";
+import type { Lease } from "../core/lease-store-types.js";
+import type { Release } from "../core/semaphores-types.js";
 import { admittedTarget, tierIdentity } from "./flow-context-targets.js";
 import type {
   AgentGate,
@@ -11,291 +14,333 @@ import type {
   ResolvedTier,
   TurnTarget,
 } from "./flow-types.js";
-import type { KernelRuntime } from "./types.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
-  semaphoresFor,
   scriptSemaphoreNames,
-  tierSemaphoreCandidates,
   tierSemaphoreNames,
   turnBoundSemaphoreNames,
 } from "./semaphores.js";
+import {
+  acquireTurnLease,
+  endedByStop,
+  tryAcquireScriptLease,
+  tryAcquireTurnLease,
+  turnLeaseNeeded,
+  turnLeaseRequests,
+} from "./turn-leases.js";
+import type {
+  ScriptSlotOptions,
+  TurnLeaseOptions,
+} from "./turn-leases-types.js";
+import type { KernelRuntime } from "./types.js";
 
 /** One distinct sorted name list. */
 function distinctSorted(names: readonly string[]): readonly string[] {
   return [...new Set(names)].sort();
 }
 
-/** The tier-specific names a lease owns beyond its snapshotted turn bounds. */
-function tierSlotNames(
-  runtime: KernelRuntime,
-  tier: ResolvedTier,
-  bounds: ReadonlySet<string>,
-): readonly string[] {
-  return distinctSorted(
-    tierSemaphoreNames(runtime.configs, tier).filter(
-      (name) => !bounds.has(name),
-    ),
-  );
-}
-
-/** All semaphore names a tier call holds: its turn bounds plus its slot names. */
-function fullSlotNames(
+/** All semaphore names a tier call holds: turn bounds plus its tier names. */
+function fullNames(
   bounds: readonly string[],
-  slotNames: readonly string[],
+  tier: ResolvedTier,
+  runtime: KernelRuntime,
 ): readonly string[] {
-  return distinctSorted([...bounds, ...slotNames]);
+  return distinctSorted([
+    ...bounds,
+    ...tierSemaphoreNames(runtime.configs, tier),
+  ]);
+}
+
+function namesKey(names: readonly string[]): string {
+  return names.join("\0");
+}
+
+function mergedOptions(
+  base: TurnLeaseOptions,
+  extra: TurnLeaseOptions | undefined,
+): TurnLeaseOptions {
+  return { ...base, ...extra };
+}
+
+/** The tiers a target may take now: a session-holding one only its held leg. */
+function offeredTiers(target: TurnTarget): readonly ResolvedTier[] {
+  return target.sessionHeld ? target.tiers.slice(0, 1) : target.tiers;
 }
 
 /**
- * Takes one script slot without waiting, or undefined when the script limit
- * is full. Gate-waiting checks (turns) pass `reserveForProgress` so they
- * never take the last quarter of script permits, leaving merge/publication
- * and step work able to progress; pools under 4 get no reserve.
- */
-export function tryAcquireScriptSlot(
-  runtime: KernelRuntime,
-  reserveForProgress = false,
-): Release | undefined {
-  const semaphores = semaphoresFor(runtime.configs);
-  const names = scriptSemaphoreNames(runtime.configs);
-  if (reserveForProgress) {
-    const m = semaphores.limit(names[0]!);
-    if (
-      m !== undefined &&
-      Math.floor(m / 4) > 0 &&
-      semaphores.held(names[0]!) >= m - Math.floor(m / 4)
-    ) {
-      return undefined;
-    }
-  }
-  return semaphores.tryAcquire(names);
-}
-
-/** Takes one script slot, queuing behind the script limit when it is full. */
-export function acquireScriptSlot(
-  runtime: KernelRuntime,
-  signal?: AbortSignal,
-): Promise<Release> {
-  return semaphoresFor(runtime.configs).acquire(
-    scriptSemaphoreNames(runtime.configs),
-    signal,
-  );
-}
-
-interface FittedTier {
-  tier: ResolvedTier;
-  hold: SlotHold;
-  bounds: readonly string[];
-  names: readonly string[];
-}
-
-/** The first tier whose full turn name set is free, with its hold taken; a session-holding target offers only its holder. */
-function fittingTier(
-  runtime: KernelRuntime,
-  target: TurnTarget,
-  stepSemaphores: readonly string[] | undefined,
-): FittedTier | undefined {
-  const semaphores = semaphoresFor(runtime.configs);
-  const bounds = distinctSorted(
-    turnBoundSemaphoreNames(runtime.configs, stepSemaphores),
-  );
-  const boundSet = new Set(bounds);
-  const offered = target.sessionHeld ? target.tiers.slice(0, 1) : target.tiers;
-  for (const tier of offered) {
-    const names = fullSlotNames(bounds, tierSlotNames(runtime, tier, boundSet));
-    const hold = semaphores.tryAcquireHold(names);
-    if (hold !== undefined) return { tier, hold, bounds, names };
-  }
-  return undefined;
-}
-
-/**
- * Builds a lease over an acquired full name set: the snapshotted turn bounds
- * and the current tier's slot stay held while `useTier` swaps to the tier
- * actually called. A contended switch releases every held count before
- * waiting for the full new set, so overlapping step/tier names cannot form a
- * circular wait; the granted hold covers the full set during the call.
+ * One agent turn's lease handle. Holds the chosen tier's full lease while the
+ * turn lives and swaps it all-or-nothing for another tier: release, then take
+ * now or wait in the store queue.
  */
 function agentSlotLease(
   runtime: KernelRuntime,
   target: TurnTarget,
-  fitted: FittedTier,
+  initialTier: ResolvedTier,
+  bounds: readonly string[],
+  initialLease: Lease | undefined,
+  options: TurnLeaseOptions,
   notify?: () => void,
 ): AgentSlotLease {
-  const semaphores = semaphoresFor(runtime.configs);
-  const bounds = fitted.bounds;
-  const boundSet = new Set(bounds);
-  let holds: SlotHold[] = [fitted.hold];
-  let held = new Set(fitted.names);
+  let current: Lease | undefined = initialLease;
+  let currentKey =
+    initialLease === undefined
+      ? undefined
+      : namesKey(fullNames(bounds, initialTier, runtime));
   let released = false;
 
-  const releaseNames = (names: readonly string[], wake: boolean): void => {
-    let changed = false;
-    for (const name of names) {
-      if (!held.delete(name)) continue;
-      changed = true;
-    }
-    if (!changed) return;
-    for (const hold of holds) hold.releaseNames(names);
-    if (held.size === 0) holds = [];
-    if (wake) notify?.();
+  const releaseCurrent = (wake: boolean): void => {
+    const had = current !== undefined || currentKey !== undefined;
+    current?.releaseSync();
+    current = undefined;
+    currentKey = undefined;
+    if (wake && had) notify?.();
   };
 
-  const releaseAll = (wake: boolean): void => {
-    if (holds.length === 0 && held.size === 0) return;
-    for (const hold of holds) hold.release();
-    holds = [];
-    held = new Set();
-    if (wake) notify?.();
-  };
-
-  const nextFullNames = (tier: ResolvedTier): readonly string[] =>
-    fullSlotNames(bounds, tierSlotNames(runtime, tier, boundSet));
-
-  const prepare = (
+  const tryUseTier = async (
     tier: ResolvedTier,
-  ): { next: readonly string[]; missing: readonly string[] } => {
-    const next = nextFullNames(tier);
-    const nextSet = new Set(next);
-    const extra = [...held].filter((name) => !nextSet.has(name));
-    if (extra.length > 0) releaseNames(extra, true);
-    const missing = next.filter((name) => !held.has(name));
-    return { next, missing };
-  };
-
-  const tryUseTier = (tier: ResolvedTier): boolean => {
+    useOptions?: TurnLeaseOptions,
+  ): Promise<boolean> => {
     if (released) return false;
-    const { missing } = prepare(tier);
-    if (missing.length === 0) return true;
-    const hold = semaphores.tryAcquireHold(missing);
-    if (hold === undefined) return false;
-    holds.push(hold);
-    for (const name of missing) held.add(name);
+    const names = fullNames(bounds, tier, runtime);
+    const key = namesKey(names);
+    if (currentKey === key) return true;
+    releaseCurrent(true);
+    if (!turnLeaseNeeded(runtime, names)) {
+      currentKey = key;
+      return true;
+    }
+    const lease = await tryAcquireTurnLease(
+      runtime,
+      names,
+      mergedOptions(options, useOptions),
+    );
+    if (released) {
+      lease?.releaseSync();
+      return false;
+    }
+    if (lease === undefined) return false;
+    current = lease;
+    currentKey = key;
     return true;
   };
 
   const useTier = async (
     tier: ResolvedTier,
     signal?: AbortSignal,
+    useOptions?: TurnLeaseOptions,
   ): Promise<void> => {
     if (released) return;
-    const { next, missing } = prepare(tier);
-    if (missing.length === 0) return;
-    const immediate = semaphores.tryAcquireHold(missing);
-    if (immediate !== undefined) {
-      holds.push(immediate);
-      for (const name of missing) held.add(name);
+    const names = fullNames(bounds, tier, runtime);
+    const key = namesKey(names);
+    if (currentKey === key) return;
+    releaseCurrent(true);
+    if (!turnLeaseNeeded(runtime, names)) {
+      currentKey = key;
       return;
     }
-    const candidates = tierSemaphoreCandidates(runtime.configs);
-    if ([...held].every((name) => !candidates.has(name))) {
-      const hold = await semaphores.acquireHold(missing, signal);
-      if (released) {
-        hold.release();
-        return;
-      }
-      holds.push(hold);
-      for (const name of missing) held.add(name);
-      return;
-    }
-    releaseAll(true);
-    const hold = await semaphores.acquireHold(next, signal);
+    const merged = mergedOptions(options, useOptions);
+    const lease = await endedByStop(
+      runtime,
+      signal ?? merged.signal,
+      (waitSignal) =>
+        acquireTurnLease(runtime, names, { ...merged, signal: waitSignal }),
+    );
     if (released) {
-      hold.release();
+      lease?.releaseSync();
       return;
     }
-    holds = [hold];
-    held = new Set(next);
+    current = lease;
+    currentKey = lease === undefined ? undefined : key;
   };
 
   const release = (): void => {
     if (released) return;
     released = true;
-    releaseAll(false);
+    releaseCurrent(false);
   };
 
   return {
-    target: admittedTarget(runtime, target, tierIdentity(fitted.tier)),
+    target: admittedTarget(runtime, target, tierIdentity(initialTier)),
     release,
     tryUseTier,
     useTier,
+    currentLease: () => current,
   };
 }
 
 /**
- * The first tier whose admission counts are below their caps without waiting,
- * or undefined when every tier in the chain is at its cap. Any hold taken
- * while probing is released.
+ * Tries to take the machine-wide lease for the first tier that fits now,
+ * narrowing the target to that tier's tail. Undefined when every tier is busy.
  */
-export function availableAgentTier(
+export async function tryAcquireAgentSlot(
   runtime: KernelRuntime,
   target: TurnTarget,
   stepSemaphores: readonly string[] | undefined,
-): ResolvedTier | undefined {
-  const fitted = fittingTier(runtime, target, stepSemaphores);
-  if (fitted === undefined) return undefined;
-  fitted.hold.release();
-  return fitted.tier;
-}
-
-/**
- * Tries to take the admission counts (step, harness, subscription and
- * overall) for the first tier that fits, returning the tier's lease without
- * waiting, or undefined when every tier is at its cap. The target narrows to
- * the chosen tier's tail of the chain so its fallback behavior and identity
- * stay fixed.
- */
-export function tryAcquireAgentSlot(
-  runtime: KernelRuntime,
-  target: TurnTarget,
-  stepSemaphores: readonly string[] | undefined,
+  options: TurnLeaseOptions = {},
   notify?: () => void,
-): AgentSlotLease | undefined {
+): Promise<AgentSlotLease | undefined> {
   if (target.tiers.length === 0) return undefined;
-  const fitted = fittingTier(runtime, target, stepSemaphores);
-  if (fitted === undefined) return undefined;
-  return agentSlotLease(runtime, target, fitted, notify);
+  const bounds = distinctSorted(
+    turnBoundSemaphoreNames(runtime.configs, stepSemaphores),
+  );
+  for (const tier of offeredTiers(target)) {
+    const names = fullNames(bounds, tier, runtime);
+    if (!turnLeaseNeeded(runtime, names)) {
+      return agentSlotLease(
+        runtime,
+        target,
+        tier,
+        bounds,
+        undefined,
+        options,
+        notify,
+      );
+    }
+    const lease = await tryAcquireTurnLease(runtime, names, options);
+    if (lease !== undefined) {
+      return agentSlotLease(
+        runtime,
+        target,
+        tier,
+        bounds,
+        lease,
+        options,
+        notify,
+      );
+    }
+    if (hasStopFile(runtime) || options.signal?.aborted) return undefined;
+  }
+  return undefined;
 }
 
 /**
- * Takes the admission counts (step, harness, subscription and overall) for
- * the first tier that fits, or queues on the first tier's set when every tier
- * is at its cap. The target narrows to the chosen tier's tail of the chain so
- * its fallback behavior and identity stay fixed.
+ * The first tier whose lease is available now, or undefined when every tier in
+ * the chain is busy. Any probe lease is released again.
+ */
+export async function availableAgentTier(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+  options: TurnLeaseOptions = {},
+): Promise<ResolvedTier | undefined> {
+  const slot = await tryAcquireAgentSlot(runtime, target, stepSemaphores, {
+    ...options,
+    writeLeaseFile: false,
+    heartbeatTtlMs: false,
+  });
+  if (slot === undefined) return undefined;
+  const tier = slot.target.tiers[0]!;
+  slot.release();
+  return tier;
+}
+
+/**
+ * Takes the lease for the first tier that fits now, or queues on the first
+ * tier's full set until it is granted; the target narrows to that tier's tail.
  */
 export async function acquireAgentSlot(
   runtime: KernelRuntime,
   target: TurnTarget,
   stepSemaphores: readonly string[] | undefined,
+  options: TurnLeaseOptions = {},
   notify?: () => void,
 ): Promise<AgentSlotLease | undefined> {
   if (target.tiers.length === 0) return undefined;
-  const immediate = tryAcquireAgentSlot(
+  const immediate = await tryAcquireAgentSlot(
     runtime,
     target,
     stepSemaphores,
+    options,
     notify,
   );
   if (immediate !== undefined) return immediate;
-  const semaphores = semaphoresFor(runtime.configs);
-  const first = target.tiers[0]!;
   const bounds = distinctSorted(
     turnBoundSemaphoreNames(runtime.configs, stepSemaphores),
   );
-  const names = fullSlotNames(
-    bounds,
-    tierSlotNames(runtime, first, new Set(bounds)),
+  const first = target.tiers[0]!;
+  const names = fullNames(bounds, first, runtime);
+  if (!turnLeaseNeeded(runtime, names)) {
+    return agentSlotLease(
+      runtime,
+      target,
+      first,
+      bounds,
+      undefined,
+      options,
+      notify,
+    );
+  }
+  const lease = await endedByStop(runtime, options.signal, (signal) =>
+    acquireTurnLease(runtime, names, { ...options, signal }),
   );
-  const hold = await semaphores.acquireHold(names);
+  return agentSlotLease(runtime, target, first, bounds, lease, options, notify);
+}
+
+/**
+ * A lazy agent slot narrowed to the first tier: it takes its lease in the
+ * store queue when the chain picks or waits for a tier, so the turn's own
+ * wait log, wait limit and STOP handling apply to that wait.
+ */
+export function waitingAgentSlot(
+  runtime: KernelRuntime,
+  target: TurnTarget,
+  stepSemaphores: readonly string[] | undefined,
+  options: TurnLeaseOptions = {},
+  notify?: () => void,
+): AgentSlotLease {
+  const bounds = distinctSorted(
+    turnBoundSemaphoreNames(runtime.configs, stepSemaphores),
+  );
   return agentSlotLease(
     runtime,
     target,
-    { tier: first, hold, bounds, names },
+    target.tiers[0]!,
+    bounds,
+    undefined,
+    options,
     notify,
   );
 }
 
-/** Releases a slot hold, waking dispatch only when one was actually held. */
+function scriptReserveExhausted(
+  runtime: KernelRuntime,
+  names: readonly string[],
+): boolean {
+  const request = turnLeaseRequests(runtime, names)[0];
+  if (request === undefined) return false;
+  const reserve = Math.floor(request.max / 4);
+  if (reserve <= 0) return false;
+  const status = readLeaseStoreStatus({});
+  const held = status.holds.filter((hold) =>
+    hold.semaphores.some(
+      (sem) => sem.scope === request.scope && sem.name === request.name,
+    ),
+  ).length;
+  return held >= request.max - reserve;
+}
+
+/** Whether the script semaphore needs a store lease at all. */
+export function scriptLeaseNeeded(runtime: KernelRuntime): boolean {
+  return turnLeaseNeeded(runtime, scriptSemaphoreNames(runtime.configs));
+}
+
+/**
+ * Takes the script lease now or says no, keeping the last quarter of the
+ * script limit free for progress work when requested.
+ */
+export async function tryAcquireScriptSlot(
+  runtime: KernelRuntime,
+  options: ScriptSlotOptions = {},
+): Promise<Lease | undefined> {
+  if (!scriptLeaseNeeded(runtime)) return undefined;
+  const names = scriptSemaphoreNames(runtime.configs);
+  if (options.reserveForProgress && scriptReserveExhausted(runtime, names)) {
+    return undefined;
+  }
+  return tryAcquireScriptLease(runtime, options);
+}
+
+/** Releases a lease or slot callback, waking dispatch only when one was held. */
 export function releaseSlot(
   release: Release | undefined,
   notify?: () => void,

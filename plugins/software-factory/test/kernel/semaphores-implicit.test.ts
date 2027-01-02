@@ -1,12 +1,17 @@
 import { describe, expect, it } from "bun:test";
+import path from "node:path";
+import { acquireLease } from "../../src/core/lease-store.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
+  declarationsOrThrow,
   implicitSubscriptionSemaphores,
   mergeSemaphoreDeclarations,
-  semaphoresFor,
+  semaphoreLimits,
   turnSemaphoreNames,
 } from "../../src/kernel/semaphores.js";
+import { leaseHeldCount } from "../helpers/lease-holds.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -46,34 +51,41 @@ describe("implicit subscription semaphores", () => {
         fake: primary,
         "fake-b": fallback,
       });
-      const semaphores = semaphoresFor(runtime.configs);
+      const dbPath = path.join(repo.dir, "leases.sqlite");
+      const limits = semaphoreLimits(declarationsOrThrow(runtime.configs));
       // Neither subscription is declared, so the alias and the fallback
       // tier each contribute an implicit max-1 semaphore.
-      expect(semaphores.limit("pool")).toBe(1);
-      expect(semaphores.limit("pool-b")).toBe(1);
+      expect(limits.limit("pool")).toBe(1);
+      expect(limits.limit("pool-b")).toBe(1);
       expect(
         turnSemaphoreNames(runtime.configs, [], {
           harness: { id: "fake" },
           subscription: "pool",
         }),
       ).toContain("pool");
-      const holdPool = semaphores.tryAcquire(["pool"]);
-      expect(holdPool).toBeDefined();
-      try {
-        fallback.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "fallback served" }));
-          return fakeTurnResult(req);
-        });
-        await writeTask(runtime, task("probe", { type: "fact-finder" }));
-
-        await runDispatch(runtime, { iteration: 1 });
-
-        expect(primary.calls).toHaveLength(0);
-        expect(fallback.calls).toHaveLength(1);
-        expect(semaphores.held("pool-b")).toBe(0);
-      } finally {
-        holdPool?.();
-      }
+      await withLeaseDb(dbPath, async () => {
+        const holdPool = await acquireLease(
+          {
+            semaphores: [{ name: "pool", max: 1, declaredIn: "run.yaml" }],
+            priority: 0,
+            waitLimitMs: 5000,
+          },
+          { dbPath },
+        );
+        try {
+          fallback.script((req, ctx) => {
+            ctx.writeOutcome(outcome({ summary: "fallback served" }));
+            return fakeTurnResult(req);
+          });
+          await writeTask(runtime, task("probe", { type: "fact-finder" }));
+          await runDispatch(runtime, { iteration: 1 });
+          expect(primary.calls).toHaveLength(0);
+          expect(fallback.calls).toHaveLength(1);
+          expect(leaseHeldCount(dbPath, "pool-b")).toBe(0);
+        } finally {
+          await holdPool.release();
+        }
+      });
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -89,8 +101,10 @@ describe("implicit subscription semaphores", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const semaphores = semaphoresFor(runtime.configs);
-      expect(semaphores.limit("pool")).toBe(3);
+      const dbPath = path.join(repo.dir, "leases.sqlite");
+      expect(
+        semaphoreLimits(declarationsOrThrow(runtime.configs)).limit("pool"),
+      ).toBe(3);
       expect(
         mergeSemaphoreDeclarations(runtime.configs).declarations.filter(
           (declaration) => declaration.name === "pool",
@@ -104,25 +118,31 @@ describe("implicit subscription semaphores", () => {
       const held: number[] = [];
       harness.script(
         (req, ctx) => {
-          held.push(semaphores.held("pool"));
+          held.push(leaseHeldCount(dbPath, "pool"));
           ctx.writeOutcome(outcome({ summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
       );
-      // Max 3 admits a turn while one count is held; max 1 would block it.
-      const one = semaphores.tryAcquire(["pool"]);
-      expect(one).toBeDefined();
-      try {
-        await writeTask(runtime, task("probe", { type: "fact-finder" }));
-
-        await runDispatch(runtime, { iteration: 1 });
-
-        expect(harness.calls).toHaveLength(1);
-        expect(held).toEqual([2]);
-      } finally {
-        one?.();
-      }
+      await withLeaseDb(dbPath, async () => {
+        // Max 3 admits a turn while one count is held; max 1 would block it.
+        const one = await acquireLease(
+          {
+            semaphores: [{ name: "pool", max: 3, declaredIn: "run.yaml" }],
+            priority: 0,
+            waitLimitMs: 5000,
+          },
+          { dbPath },
+        );
+        try {
+          await writeTask(runtime, task("probe", { type: "fact-finder" }));
+          await runDispatch(runtime, { iteration: 1 });
+          expect(harness.calls).toHaveLength(1);
+          expect(held).toEqual([2]);
+        } finally {
+          await one.release();
+        }
+      });
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -34,6 +34,11 @@ import {
   renderContextPack,
 } from "./context-pack.js";
 import type { PackSection } from "./context-pack/types.js";
+import {
+  CONCERN_HISTORY_DIR,
+  concernHistoryPack,
+  writeConcernHistory,
+} from "./concern-history.js";
 import { deriveForRuntime } from "./runtime-derive.js";
 import { writeLaunchDigest } from "./digest.js";
 import { latestEpicSummaries } from "./epic-summary.js";
@@ -287,6 +292,12 @@ async function readHoldsSafe(context: ConsultContext): Promise<Hold[]> {
 async function packInput(context: ConsultContext): Promise<ContextPackInput> {
   const { runtime, iteration, state } = context;
   const holds = await readHoldsSafe(context);
+  const concernHistory = concernHistoryPack(context.records, {
+    tasks: context.tasks,
+    holds,
+    flows: runtime.configs.process.flows,
+    audience: { kind: "goal" },
+  });
   const aged = agedReady(context, holds);
   // A debt any active plan owns leaves the register, whichever architect wrote it.
   const planText = await ownedPlanText(runtime);
@@ -336,6 +347,11 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
     holds,
     pmAnswers: context.pmAnswers,
     intentChanges: context.intentChanges,
+    concernHistoryPath: runtime.store.pathOf({
+      area: "goal",
+      rel: CONCERN_HISTORY_DIR,
+    }),
+    concernHistory,
     ...(await packGovernance(context, planText, holds)),
     agedReady: aged,
   };
@@ -380,6 +396,12 @@ export async function writePack(
   if (context.opts.frontPack) return;
   const { runtime } = context;
   const input = await packInput(context);
+  await writeConcernHistory(runtime.store, {
+    records: context.records,
+    tasks: context.tasks,
+    holds: input.holds ?? [],
+    flows: runtime.configs.process.flows,
+  });
   const dataRel = contextDataRelPath(context.iteration);
   await runtime.store.iterations.write(
     context.iteration,

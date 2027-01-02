@@ -30,6 +30,7 @@ import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { infraCause } from "./cause.js";
 import { skipCodereview } from "./codereview-skip.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
+import { selectArchitectureFlow } from "./config/flow-merge.js";
 import { assessmentRelPath, contextDataRelPath } from "./context-pack.js";
 import { compactSession, resolveTurn } from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
@@ -56,37 +57,24 @@ import type {
   Outcome,
   PlanReviewFinding,
 } from "./types.js";
-import {
-  DEFAULT_ARCHITECTURE_FLOWS,
-  DEFAULT_HIERARCHY_DEPTH,
-} from "./types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
 /** The parity of an iteration; iteration numbers start at 1. */
 function iterationParity(iteration: number): FlowParity {
   return iteration % 2 === 0 ? "even" : "odd";
 }
 
-/**
- * The flow a reason and iteration select. Among the flows naming the reason, a
- * parity-matching flow wins over one without a parity; a reason no flow names
- * runs the `initial` flow; a config with no flow naming initial runs the
- * shipped default consult.
- */
+/** The flow a reason and iteration select. */
 export function architectureFlowForReason(
   process: KernelRuntime["configs"]["process"],
   reason: ArchitectReason,
   iteration: number,
 ): ArchitectureFlow {
-  const flows = process.architecture.flows ?? [];
-  const parity = iterationParity(iteration);
-  const matching = flows.filter((flow) => flow.when.includes(reason));
-  const selected =
-    matching.find((flow) => flow.parity === parity) ??
-    matching.find((flow) => flow.parity === undefined) ??
-    matching[0] ??
-    flows.find((flow) => flow.when.includes("initial")) ??
-    DEFAULT_ARCHITECTURE_FLOWS[0]!;
-  return selected;
+  return selectArchitectureFlow(
+    process.architecture.flows ?? [],
+    reason,
+    iterationParity(iteration),
+  );
 }
 
 /** The flow this consult's own inputs select. */

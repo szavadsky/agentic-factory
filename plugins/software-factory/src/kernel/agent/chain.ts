@@ -43,6 +43,7 @@ import type {
   ChainRun,
   ChainState,
   LegRun,
+  RunLegGate,
   Tier,
 } from "./types.js";
 
@@ -195,6 +196,59 @@ function trackLegAuth(
   }
 }
 
+function skippedLegStep(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  index: number,
+): { done: boolean; index: number } {
+  const blocked = chainStop(runtime, spec);
+  if (blocked === "stop") return { done: true, index };
+  // The next pick settles an abort; otherwise another leg latched this one.
+  if (blocked === undefined) return { done: false, index: index + 1 };
+  return { done: false, index };
+}
+
+async function settleLegRun(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  tier: Tier,
+  gate: RunLegGate,
+  leg: LegRun,
+  index: number,
+  priorSession: SessionRef | undefined,
+  startState: Parameters<typeof worktreeEdited>[2],
+): Promise<{
+  priorSession: SessionRef | undefined;
+  current: SessionRef | undefined;
+  endedChain: boolean;
+  nextIndex: number;
+  noteEdited: boolean;
+}> {
+  settleClaimedTierProbe(runtime, tier, gate.tierProbe, leg.result.stop);
+  const nextPrior = nextPriorSession(leg, priorSession);
+  // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
+  const nextCurrent = nextChainSession(leg.result);
+  const endedChain = stopsChain(runtime, spec, leg.result, index);
+  trackLegAuth(runtime, spec, tier, leg.result.stop, endedChain);
+  if (endedChain) {
+    return {
+      priorSession: nextPrior,
+      current: nextCurrent,
+      endedChain: true,
+      nextIndex: index,
+      noteEdited: false,
+    };
+  }
+  latchFailedStop(runtime, tier, leg.result.stop);
+  return {
+    priorSession: nextPrior,
+    current: nextCurrent,
+    endedChain: false,
+    nextIndex: index + 1,
+    noteEdited: await worktreeEdited(spec.cwd, spec.meta.base, startState),
+  };
+}
+
 export async function callChain(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
@@ -225,7 +279,7 @@ export async function callChain(
     usage: undefined,
   };
   let result: TurnResult | undefined;
-  const slots = spec.tierSlots ?? perCallTierSlots(runtime, spec.semaphores);
+  const slots = spec.tierSlots ?? perCallTierSlots(runtime, spec);
   // A leg's refusal outlives its fresh retry: the next leg must never fall
   // back to the session this leg refused.
   let previousRefused = false;
@@ -255,6 +309,7 @@ export async function callChain(
     index = picked.index;
     if (picked.kind !== "run") {
       if (picked.kind === "aborted") result = cancelledTurnResult(spec);
+      if (picked.kind === "failed") result = picked.result;
       break;
     }
     const { tier, gate } = picked;
@@ -268,24 +323,28 @@ export async function callChain(
       noteEdited,
     });
     if (leg === undefined) {
-      const blocked = chainStop(runtime, spec);
-      if (blocked === "stop") break;
-      // The next pick settles an abort; otherwise another leg latched this one.
-      if (blocked === undefined) index += 1;
+      const step = skippedLegStep(runtime, spec, index);
+      index = step.index;
+      if (step.done) break;
       continue;
     }
     result = leg.result;
     previousRefused = leg.refused;
-    settleClaimedTierProbe(runtime, tier, gate.tierProbe, result.stop);
-    priorSession = nextPriorSession(leg, priorSession);
-    // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
-    current = nextChainSession(result);
-    const endedChain = stopsChain(runtime, spec, result, index);
-    trackLegAuth(runtime, spec, tier, result.stop, endedChain);
-    if (endedChain) break;
-    latchFailedStop(runtime, tier, result.stop);
-    index += 1;
-    noteEdited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
+    const settled = await settleLegRun(
+      runtime,
+      spec,
+      tier,
+      gate,
+      leg,
+      index,
+      priorSession,
+      startState,
+    );
+    priorSession = settled.priorSession;
+    current = settled.current;
+    if (settled.endedChain) break;
+    index = settled.nextIndex;
+    noteEdited = settled.noteEdited;
   }
   return chainOutcome(runtime, spec, state, index, result);
 }

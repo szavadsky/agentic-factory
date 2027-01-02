@@ -260,6 +260,7 @@ export function promptLibraryForLayers(
     fix_dispositions: "",
     // A render that knows no flow step asks no standalone escalation.
     upscope_ask: "",
+    simple_upscope: "",
     outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
     task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
     tiers: tierNamesVar(aliases),

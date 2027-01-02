@@ -17,6 +17,7 @@ import {
   insertLeaseChild,
   openLeaseDatabase,
   readLeaseRowState,
+  updateLeaseOwner,
   withImmediateTransaction,
 } from "./lease-store-db.js";
 import {
@@ -154,6 +155,24 @@ export function buildLeaseHandle(input: {
     try {
       withImmediateTransaction(db, (tx) => {
         insertLeaseChild(tx, input.id, pid, childStartTime, extendsLifetime);
+        // Transferring the owner to the bound command keeps older builds'
+        // owner-only liveness probe from pruning the row while the command lives.
+        // Callers restore ownership via restoreOwner before draining the command.
+        if (extendsLifetime) {
+          if (input.ownerPid !== pid) {
+            // Record the original owner as a lifetime child so liveness stays
+            // true across the command reap-to-restore-owner gap, when the
+            // command may have exited but ownership has not been restored yet.
+            insertLeaseChild(
+              tx,
+              input.id,
+              input.ownerPid,
+              input.ownerStartTime,
+              true,
+            );
+          }
+          updateLeaseOwner(tx, input.id, input.token, pid, childStartTime);
+        }
       });
     } finally {
       db.close();
@@ -161,6 +180,23 @@ export function buildLeaseHandle(input: {
   };
   const bindChild = (pid: number): void => bindChildAt(pid, false);
   const bindCommand = (pid: number): void => bindChildAt(pid, true);
+  const restoreOwner = (): void => {
+    if (released || !input.ownRow) return;
+    const db = openLeaseDatabase(input.dbPath);
+    try {
+      withImmediateTransaction(db, (tx) => {
+        updateLeaseOwner(
+          tx,
+          input.id,
+          input.token,
+          input.ownerPid,
+          input.ownerStartTime,
+        );
+      });
+    } finally {
+      db.close();
+    }
+  };
   return {
     id: input.id,
     token: input.token,
@@ -194,6 +230,7 @@ export function buildLeaseHandle(input: {
     env: () => leaseEnvFor(input.lineageTokens, input.leaseFile),
     bindChild,
     bindCommand,
+    restoreOwner,
     release,
     releaseSync,
     [Symbol.asyncDispose]: release,

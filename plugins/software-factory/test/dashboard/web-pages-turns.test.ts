@@ -261,6 +261,7 @@ describe("dashboard agents, transcripts, records and steers pages", () => {
     };
     const detailHtml = renderThemed(
       createElement(TranscriptDetailContent, {
+        id: summary.id,
         data: detail,
         error: null,
         loading: false,

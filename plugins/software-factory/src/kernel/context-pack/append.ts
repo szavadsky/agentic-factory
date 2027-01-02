@@ -28,6 +28,7 @@ export const SECTION_HEADINGS = {
     "## Intent changes (carried by the intent agent; the plan follows the diff)",
   spikeFindings: "## Spike findings",
   taskFiles: "## Task files",
+  concernHistory: "## Concern history",
 } as const satisfies Record<
   Exclude<PackSection, "planReview" | "codeMap" | "parked" | "debts">,
   string

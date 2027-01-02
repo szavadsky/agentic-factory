@@ -9,8 +9,8 @@ import {
 } from "../types.js";
 import { baseStepSchema } from "./step-schema-base.js";
 
-/** A built-in architect-flow step binds its stage; a custom one names prompt and alias. */
-export const architectureFlowStepSchema = baseStepSchema
+/** The fields of one architect-flow step, which an overlay may patch one by one. */
+export const architectureFlowStepFields = baseStepSchema
   .extend({
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),
@@ -19,7 +19,10 @@ export const architectureFlowStepSchema = baseStepSchema
     preparesPack: z.boolean().optional(),
     session: z.literal("architect").optional(),
   })
-  .strict()
+  .strict();
+
+/** A built-in architect-flow step binds its stage; a custom one names prompt and alias. */
+export const architectureFlowStepSchema = architectureFlowStepFields
   .refine(
     (step) =>
       BUILTIN_ARCHITECTURE_FLOW_STEPS.includes(
@@ -52,24 +55,27 @@ export const architectureFlowStepSchema = baseStepSchema
     },
   );
 
+/** The keys that select the consults a flow runs on, in full and overlay flows alike. */
+export const architectureFlowSelectorFields = {
+  when: z.array(z.enum(ARCHITECT_REASONS)).min(1),
+  parity: z.enum(FLOW_PARITIES).optional(),
+};
+
+export function hasDistinctStepIds(steps: readonly { id: string }[]): boolean {
+  return new Set(steps.map((step) => step.id)).size === steps.length;
+}
+
 /** One launch-reason flow: reasons, optional parity and steps ending in `pm`. */
-const architectureFlowSchema = z
+export const architectureFlowSchema = z
   .object({
-    when: z.array(z.enum(ARCHITECT_REASONS)).min(1),
-    parity: z.enum(FLOW_PARITIES).optional(),
+    ...architectureFlowSelectorFields,
     steps: z.array(architectureFlowStepSchema).min(1),
   })
   .strict()
-  .refine(
-    (flow) => {
-      const ids = flow.steps.map((step) => step.id);
-      return new Set(ids).size === ids.length;
-    },
-    {
-      message: "an architect flow's steps must not repeat a step id",
-      path: ["steps"],
-    },
-  )
+  .refine((flow) => hasDistinctStepIds(flow.steps), {
+    message: "an architect flow's steps must not repeat a step id",
+    path: ["steps"],
+  })
   .refine(
     (flow) => flow.steps.filter((step) => step.id === "architect").length === 1,
     {

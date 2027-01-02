@@ -39,7 +39,12 @@ export function funnelSections(input: {
     tasks: input.tasks,
   });
   const shown = lastShownSeqs(input.concernRecords, input.scope.audience);
-  const debts = partitionDebts(input.debtRecords, input.planText, input.tasks);
+  const debts = partitionDebts(
+    input.debtRecords,
+    input.planText,
+    input.tasks,
+    input.scope.holds ?? [],
+  );
   return {
     forwarded: concerns.open.filter((concern) => {
       const disposition = concerns.dispositions.get(concern.id);

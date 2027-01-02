@@ -28,6 +28,7 @@ import type { StepRun, TaskActionResult } from "./flow-state.js";
 import { trackHarnessTimeouts } from "./flow-timeouts.js";
 import type { TierSlotUse } from "./flow-types.js";
 import { turnRole } from "./flow-turn-vars.js";
+import { simpleUpscopeConcernIds } from "./follow-up-review.js";
 import {
   abortMerge,
   outsideConflictChanges,
@@ -213,6 +214,14 @@ export async function runTurn(
   tierSlots?: TierSlotUse,
 ) {
   const { runtime, task, state, step, iteration } = run;
+  const simpleUpscopeIds =
+    task.simpleUpscope === true && agentSteps(run.flow)[0]?.id === step.id
+      ? simpleUpscopeConcernIds(
+          task,
+          await runtime.store.listTasks(),
+          run.records,
+        )
+      : [];
   const schema = taskOutcomeSchema(task, runtime.configs.process.taskTypes);
   const role = turnRole(run);
   const output = taskOutputKindForStep(
@@ -227,6 +236,7 @@ export async function runTurn(
     outcomeSchemaTakes(output.schema, "cicdConcern")
       ? ["cicdConcern"]
       : []),
+    ...(simpleUpscopeIds.length > 0 ? ["concernDismissals"] : []),
   ];
   return runAgentTurn(runtime, {
     target,
@@ -259,6 +269,7 @@ export async function runTurn(
       ? { repairTurns: task.repairTurns }
       : {}),
     ...(extraOutcomeFields.length > 0 ? { extraOutcomeFields } : {}),
+    checks: [{ kind: "concern-dismissals", concernIds: simpleUpscopeIds }],
     settle: settleTurn(run),
     ...(beforeSettle ? { beforeSettle } : {}),
   });

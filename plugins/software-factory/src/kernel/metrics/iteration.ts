@@ -365,6 +365,7 @@ function iterationFriction(
   all: StepRecord[],
   recs: StepRecord[],
   tasks: readonly TaskFile[] | undefined,
+  roleByStep: Record<string, string>,
 ): {
   parks: ParkMetrics;
   zeroEdit: ZeroEditCounts;
@@ -374,7 +375,7 @@ function iterationFriction(
   return {
     parks: parkMetrics(all, tasks),
     zeroEdit: zeroEditCounts(recs, spikeSlugs(all, tasks)),
-    zeroEditParks: zeroEditParkMetrics(all),
+    zeroEditParks: zeroEditParkMetrics(all, roleByStep),
     askRecoveries: askRecoveryCounts(recs),
   };
 }
@@ -420,7 +421,7 @@ export function iterationMetrics(
     waste,
     planReviewMarks,
     qaCatches: qaCatches(all, undefined, roleByStep),
-    ...iterationFriction(all, recs, tasks),
+    ...iterationFriction(all, recs, tasks, roleByStep),
     friction: frictionEvents(all, prices, priceIds, effortLevels, tasks),
   });
 }

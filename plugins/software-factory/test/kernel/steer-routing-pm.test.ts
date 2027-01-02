@@ -41,32 +41,40 @@ async function packListsOnlyArchitectRoutedSteersPart1(
   writePlan(runtime);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+  await postSteer(runtime.store, "s-task", "Beta needs edge Y.");
+  await postSteer(runtime.store, "s-arch", "Should we split beta?");
 
-  harness.script(
-    implementer("alpha.txt", async () => {
-      await postSteer(runtime.store, "s-task", "Beta needs edge Y.");
-      await postSteer(runtime.store, "s-arch", "Should we split beta?");
-    }),
-  );
-  harness.script((req, ctx) => {
-    const betaFile = path.join(runtime.store.tasksDir, "beta.md");
-    fs.appendFileSync(betaFile, "\nPM amended: edge Y.\n", "utf8");
-    writeHold(runtime, "s-task", []);
-    writeHold(runtime, "s-arch", []);
-    ctx.writeOutcome(
-      outcome({
-        summary: "routed one task and one architect",
-        steerRoutes: [
-          { steer: "s-task", route: "task", answer: "amended beta" },
-          { steer: "s-arch", route: "architect" },
-        ],
-      }),
-    );
-    return fakeTurnResult(req);
+  harness.script(implementer("alpha.txt"), {
+    when: whenTurn({ slug: "alpha", step: "implement" }),
   });
-  harness.script(approver("alpha is correct"));
-  harness.script(implementer("beta.txt"));
-  harness.script(approver("beta is correct"));
+  harness.script(
+    (req, ctx) => {
+      const betaFile = path.join(runtime.store.tasksDir, "beta.md");
+      fs.appendFileSync(betaFile, "\nPM amended: edge Y.\n", "utf8");
+      writeHold(runtime, "s-task", []);
+      writeHold(runtime, "s-arch", []);
+      ctx.writeOutcome(
+        outcome({
+          summary: "routed one task and one architect",
+          steerRoutes: [
+            { steer: "s-task", route: "task", answer: "amended beta" },
+            { steer: "s-arch", route: "architect" },
+          ],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }) },
+  );
+  harness.script(approver("alpha is correct"), {
+    when: whenTurn({ slug: "alpha", step: "review" }),
+  });
+  harness.script(implementer("beta.txt"), {
+    when: whenTurn({ slug: "beta", step: "implement" }),
+  });
+  harness.script(approver("beta is correct"), {
+    when: whenTurn({ slug: "beta", step: "review" }),
+  });
 
   const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");

@@ -195,6 +195,70 @@ describe("a dismissed debt", () => {
   });
 });
 
+describe("a PM close made during a PM turn", () => {
+  it("covers what the PM was shown and reopens on evidence raised during the turn", () => {
+    const id = recordedConcernId({ kind: "risk", text: TEXT });
+    const at = (ms: number) => new Date(ms).toISOString();
+    const first = raised(1, "alpha", { evidence: "src/retry.ts:10" });
+    first.startedAt = at(0);
+    first.endedAt = at(100);
+    const pmTurn = rec(2, {
+      slug: undefined,
+      step: "pm",
+      startedAt: at(1000),
+      endedAt: at(5000),
+    });
+    const during = raised(3, "beta", { evidence: "src/retry.ts:99" });
+    during.startedAt = at(1500);
+    during.endedAt = at(2000);
+    const hold = { steer: id, closed: "fixed on head", closedAt: at(2500) };
+    const overtaken = deriveConcerns([first, pmTurn, during], {
+      holds: [hold],
+    });
+    expect(overtaken.dispositions.get(id)).toBeUndefined();
+    expect(overtaken.concerns.get(id)?.earlier).toMatchObject({
+      kind: "dismissed",
+      reason: "fixed on head",
+    });
+    expect(overtaken.overtakenCloses.has(id)).toBe(true);
+    expect(openConcerns([first, pmTurn, during], [], [hold])).toMatchObject([
+      { id, earlier: "dismissed: fixed on head" },
+    ]);
+
+    const sameEvidence = raised(4, "beta", {
+      evidence: "src/retry.ts:10",
+    });
+    sameEvidence.startedAt = at(3000);
+    sameEvidence.endedAt = at(3500);
+    const kept = deriveConcerns([first, pmTurn, sameEvidence], {
+      holds: [hold],
+    });
+    expect(kept.dispositions.get(id)).toMatchObject({ kind: "dismissed" });
+    expect(openConcerns([first, pmTurn, sameEvidence], [], [hold])).toEqual([]);
+  });
+
+  it("keeps a close made inside the turn even when the earlier record ended before it", () => {
+    const id = recordedConcernId({ kind: "risk", text: TEXT });
+    const at = (ms: number) => new Date(ms).toISOString();
+    const shown = raised(1, "alpha", { evidence: "src/retry.ts:10" });
+    shown.startedAt = at(0);
+    shown.endedAt = at(500);
+    const pmTurn = rec(2, {
+      slug: undefined,
+      step: "pm",
+      startedAt: at(1000),
+      endedAt: at(5000),
+    });
+    const hold = { steer: id, closed: "fixed on head", closedAt: at(2500) };
+    const kept = deriveConcerns([shown, pmTurn], { holds: [hold] });
+    expect(kept.dispositions.get(id)).toMatchObject({
+      kind: "dismissed",
+      reason: "fixed on head",
+    });
+    expect(kept.overtakenCloses.has(id)).toBe(false);
+  });
+});
+
 describe("the decided-concern rule in record order", () => {
   it("keeps a dismissed concern, its evidence and the count across same and evidence-less re-raises", () => {
     const id = recordedConcernId({ kind: "risk", text: TEXT });

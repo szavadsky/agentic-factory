@@ -86,7 +86,9 @@ function compactPackSection(
     sectionHeading(section, prompts),
     `- ${cappedSummary(sectionSummary(section, input, view, deps))}`,
   ];
-  if (section === "assessment" && input.assessmentPath) {
+  if (section === "concernHistory" && input.concernHistoryPath) {
+    lines.push(`- history: ${input.concernHistoryPath}`);
+  } else if (section === "assessment" && input.assessmentPath) {
     lines.push(`- assessment: ${input.assessmentPath}`);
   } else {
     lines.push(`- full: ${dataPath} (#${section})`);
@@ -114,6 +116,7 @@ function selectedSections(
   const chosen = new Set<PackSection>(input.packSections);
   chosen.add("paths");
   if (input.escalation !== undefined) chosen.add("escalation");
+  if (input.concernHistoryPath !== undefined) chosen.add("concernHistory");
   if (hasCicdProblem(input)) chosen.add("infra");
   return chosen;
 }
@@ -291,6 +294,13 @@ function assessmentData(
   };
 }
 
+function contextConcernHistory(input: ContextPackInput) {
+  return {
+    path: input.concernHistoryPath ?? null,
+    decidedSinceLastPlan: input.concernHistory?.decided ?? [],
+  };
+}
+
 /**
  * The derived state behind the pack as JSON: open items plus pointers, with no
  * closed history and no pasted bodies.
@@ -350,6 +360,7 @@ export function renderContextData(input: ContextPackInput): string {
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
     debts: input.debts,
+    concernHistory: contextConcernHistory(input),
     openRecords: input.openRecords ?? [],
     codeMap: input.codeMap ?? [],
     scope: input.scope ?? null,

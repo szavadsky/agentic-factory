@@ -31,6 +31,7 @@
         "test/core/lease-store-nested-runners.test.ts",
         "test/core/lease-store-nested.test.ts",
         "test/core/lease-store-tier.test.ts",
+        "test/core/lease-store-try.test.ts",
         "test/core/lease-store-processes.test.ts",
         "test/core/lease-store-repo-scope.test.ts",
         "test/core/lease-store-priority.test.ts",
@@ -71,8 +72,7 @@
         "test/scripts/run-tests-cached-skip.test.ts",
         "test/scripts/run-tests-cached-suites.test.ts",
         "test/scripts/run-tests-cached.test.ts",
-        "test/semaphore-backpressure.test.ts",
-        "test/semaphores.test.ts"
+        "test/semaphore-backpressure.test.ts"
       ]
     },
     {
@@ -443,6 +443,7 @@
         "test/dashboard/status-shape.test.ts",
         "test/dashboard/web-client.test.ts",
         "test/dashboard/web-pages-turns.test.ts",
+        "test/dashboard/web-transcript-route.test.ts",
         "test/dashboard/web-pages-work.test.ts",
         "test/dashboard/web-pages-numbers.test.ts",
         "test/dashboard/web-task-detail.test.ts",
@@ -522,6 +523,7 @@
         "test/kernel/sessions.test.ts",
         "test/kernel/shakedown.test.ts",
         "test/kernel/since.test.ts",
+        "test/kernel/since-roles.test.ts",
         "test/kernel/periodic-reports.test.ts",
         "test/kernel/report-delivery.test.ts",
         "test/kernel/status-cost-split.test.ts",
@@ -604,6 +606,7 @@
         "test/kernel/concern-architect-turn-disposal.test.ts",
         "test/kernel/concern-authority.test.ts",
         "test/kernel/concern-decided.test.ts",
+        "test/kernel/concern-history.test.ts",
         "test/kernel/concern-disposition-turn-capacity.test.ts",
         "test/kernel/concern-disposition-turn-derivation.test.ts",
         "test/kernel/concern-disposition-turn-mid-iteration.test.ts",
@@ -727,6 +730,7 @@
         "test/kernel/scenario3.test.ts",
         "test/kernel/scenario4.test.ts",
         "test/kernel/scenario7.test.ts",
+        "test/kernel/simple-upscope.test.ts",
         "test/kernel/slow-fast.test.ts",
         "test/kernel/slug-triage.test.ts",
         "test/kernel/spike-report-check.test.ts",
@@ -771,6 +775,7 @@
         "test/kernel/config-three-layers.test.ts",
         "test/kernel/config-yaml-cache.test.ts",
         "test/kernel/config.test.ts",
+        "test/kernel/architecture-flow-overlay.test.ts",
         "test/kernel/flow-target-config.test.ts",
         "test/kernel/context-pack-2.test.ts",
         "test/kernel/context-pack-3.test.ts",
@@ -977,7 +982,9 @@
         "test/scripts/lint-ratchet.test.ts",
         "test/scripts/plugin-manifest.test.ts",
         "test/scripts/real-names-gate.test.ts",
+        "test/scripts/replay-flow.test.ts",
         "test/scripts/replay-oracle.test.ts",
+        "test/scripts/root-dependency-licenses.test.ts",
         "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-flake-record.test.ts",
         "test/scripts/run-tests-timing-concerns.test.ts",
@@ -1028,6 +1035,10 @@
     ],
     "src/kernel/prompt-contract-config.ts": [
       "plugins/self-improve"
+    ],
+    "scripts/dependency-licenses.ts": [
+      "bun.lock",
+      "dependency-licenses.json"
     ],
     "scripts/gates.sh": [
       "scripts/gates.ts"
@@ -1093,6 +1104,9 @@
     ],
     "test/scripts/real-names-gate.test.ts": [
       "scripts/real-names-gate.ts"
+    ],
+    "test/scripts/replay-oracle.test.ts": [
+      "scripts/replay-oracle.ts"
     ],
     "test/scripts/run-tests-quarantine.test.ts": [
       "scripts/check-test-suites.ts"
