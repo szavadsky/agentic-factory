@@ -9,6 +9,7 @@ import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { withCutPreexisting } from "./cut-gates.js";
 import { runTaskGates } from "./flow-gates.js";
+import { flowOf } from "./flow-context.js";
 import { taskMeta } from "./flow-meta.js";
 import {
   branchSyncDue,
@@ -33,7 +34,7 @@ export async function runChecks(
   const opened = await openTaskWorktree(runtime, task, state, iteration);
   if ("result" in opened) return opened.result;
   const ensured = opened.ensured;
-  const meta = taskMeta(task, state, iteration);
+  const meta = taskMeta(task, state, iteration, flowOf(runtime, task));
   // A `nogit` type with no commits of its own delivers outside git: there is
   // no branch to keep current.
   // A settler-approved refused sync stays skipped until an authoring turn has run to clear it.

@@ -55,6 +55,7 @@ export function scriptMeta(
     round?: number;
     revision?: number;
     architect?: string;
+    flowRevision?: string;
   } = {},
 ): RecordStart {
   return {
@@ -65,6 +66,7 @@ export function scriptMeta(
     ...(opts.slug ? { slug: opts.slug } : {}),
     ...(opts.revision !== undefined ? { revision: opts.revision } : {}),
     ...(opts.architect ? { architect: opts.architect } : {}),
+    ...(opts.flowRevision ? { flowRevision: opts.flowRevision } : {}),
   };
 }
 
@@ -76,6 +78,7 @@ export async function startChecks(
     slug: string;
     round: number;
     architect?: string;
+    flowRevision?: string;
   },
   opts: { step?: string } = {},
 ) {
@@ -150,6 +153,7 @@ export async function appendGateFlake(
     slug: string;
     round: number;
     architect?: string;
+    flowRevision?: string;
   },
   flake: { tree?: string; flakes: GateFlake[]; checks: CheckResult[] },
 ): Promise<void> {
@@ -195,6 +199,7 @@ export async function appendDebt(
     slug: string;
     round: number;
     architect?: string;
+    flowRevision?: string;
   },
   concerns: Concern[],
   fallback: string,
@@ -255,6 +260,7 @@ export async function appendPark(
     round: number;
     revision: number;
     architect?: string;
+    flowRevision?: string;
   },
   cause: Cause,
   evidence?: ParkEvidence,
@@ -265,6 +271,7 @@ export async function appendPark(
       round: meta.round,
       revision: meta.revision,
       architect: meta.architect,
+      ...(meta.flowRevision ? { flowRevision: meta.flowRevision } : {}),
     }),
     {
       ok: true,
@@ -288,6 +295,7 @@ export async function appendEndingConcern(
     slug: string;
     round: number;
     architect?: string;
+    flowRevision?: string;
   },
   concern: Concern,
 ): Promise<void> {
@@ -323,6 +331,7 @@ export async function appendFinish(
     slug: string;
     round: number;
     architect?: string;
+    flowRevision?: string;
     cause?: Cause;
   },
   task: TaskFile,
@@ -378,6 +387,7 @@ export async function appendCancel(
     slug: string;
     round: number;
     architect?: string;
+    flowRevision?: string;
   },
   cause: Cause,
 ): Promise<void> {

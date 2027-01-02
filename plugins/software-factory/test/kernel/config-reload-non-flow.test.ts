@@ -26,11 +26,10 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outboxMessages,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { cause, task } from "./helpers.js";
+import { cause, outboxMessages, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
 const LEGACY_FLOW = {

@@ -179,7 +179,7 @@ export async function pendingMergeLanded(run: StepRun): Promise<boolean> {
   await abortPendingMerges(run);
   await parkTask(
     run.runtime,
-    taskMeta(run.task, run.state, run.iteration),
+    taskMeta(run.task, run.state, run.iteration, run.flow),
     makeCause("base-conflict", unresolved.join(", ")),
     {
       step: run.step.id,
@@ -219,7 +219,7 @@ async function recordPendingAdvance(run: StepRun): Promise<void> {
     : undefined;
   await recordBaseAdvance(
     run.runtime,
-    taskMeta(run.task, run.state, run.iteration),
+    taskMeta(run.task, run.state, run.iteration, run.flow),
     commit,
     tree,
     headTree,

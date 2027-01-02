@@ -5,7 +5,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { reduceTask } from "../../src/kernel/derive-task-reduce.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import type { FlowDefinition } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";

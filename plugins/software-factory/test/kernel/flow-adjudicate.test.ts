@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import {
   adjudicatedFlow,
   agentRecords,

@@ -30,6 +30,7 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptConfirmStopping,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -232,7 +233,7 @@ function expectZeroMergeStall(
   expect(stallPrompt).toContain("records/");
   expect(stallPrompt).toContain("alpha-implement");
   expect(stallPrompt).toContain("factory-task/demo/alpha");
-  expect(stallPrompt).toContain("turns: 1 spent");
+  expect(stallPrompt).toContain("turns: 2 spent");
   const continuation = parseTaskFile(
     fs.readFileSync(path.join(runtime.store.tasksDir, "alpha-2.md"), "utf8"),
     "alpha-2",
@@ -269,6 +270,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
           },
           { when: whenTurn({ slug: "alpha", step: "implement" }) },
         );
+        scriptConfirmStopping(harness, "alpha");
         let stallPrompt = "";
         scriptStallReplace(harness, runtime, (prompt) => {
           stallPrompt = prompt;
@@ -316,6 +318,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {
         },
         { when: whenTurn({ slug: "alpha", step: "implement" }) },
       );
+      scriptConfirmStopping(harness, "alpha");
       scriptStallLeave(
         harness,
         ["alpha"],

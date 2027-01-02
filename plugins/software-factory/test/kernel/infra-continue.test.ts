@@ -175,6 +175,20 @@ async function runsStewardStallPMPlanCheckBeforePart1(
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "confirmed the blocked beta",
+          ending: { ending: "integrate" },
+          verdict: "approve",
+          changeSummary: "confirm beta stop",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug: "beta", step: "review" }) },
+  );
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   scriptStallLeave(harness, ["beta"], undefined, runtime);
   fs.writeFileSync(

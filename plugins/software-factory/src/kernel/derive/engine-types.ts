@@ -1,4 +1,4 @@
-import type { TaskReduction } from "../src/kernel/derive-types.js";
+import type { TaskReduction } from "./types.js";
 import type {
   Cause,
   FlowDefinition,
@@ -7,7 +7,7 @@ import type {
   PendingSignal,
   StepRecord,
   TaskFile,
-} from "../src/kernel/types.js";
+} from "../types.js";
 
 /** A persisted record, classified once so the engine never reads script step names. */
 export type FlowEvent = {
@@ -32,6 +32,8 @@ export interface Flow {
   index: ReadonlyMap<string, number>;
   /** The configured stuck handler. */
   stuck: FlowStep;
+  /** Content revision of the flow definition compiled into this flow. */
+  revision: string;
 }
 
 /** Task checks owed before the flow moves on. */
@@ -54,32 +56,36 @@ export interface Raised {
   resume: Resume;
 }
 
-/** A place where this engine leaves today's rules, and the intent asking for it. */
-export interface Departure {
-  seq: number;
-  intent:
-    | "TaskFlowEndings"
-    | "PreTurnBranchSync"
-    | "CiCdFailureAdjudication"
-    | "OneFlowEngine"
-    | "ReviewBoundsAndLaunchAccounting";
-}
-
 /**
  * Everything the engine remembers about one task. Values are replaced, never
  * mutated, so a shallow copy is an independent state.
  */
 export interface FlowState
-  extends Omit<TaskReduction, "pendingSignal" | "emptyFixStreak" | "started"> {
+  extends Omit<
+    TaskReduction,
+    | "pendingSignal"
+    | "emptyFixStreak"
+    | "started"
+    | "hold"
+    | "finishCause"
+    | "gatesDue"
+    | "mergeRepair"
+  > {
   stepIndex: number;
   /** A failure the stuck step could not decide; only the operator moves the task. */
   hold?: string;
+  /** The cause an already-done ending records on the finish action. */
+  finishCause?: Cause;
   /** A blocked or refused-integration ending waiting for the reviewer. */
   proposed?: { record: StepRecord; cause: Cause };
   /** Closed by an `already-done` ending. */
   ended?: boolean;
 
+  /** The resolve turn whose fast-gate red parks the branch rather than repairing. */
+  resolvedRecord?: StepRecord;
   pending: PendingGate | null;
+  /** The last record's gate obligation when the phase is not checks. */
+  gatesDue?: boolean;
   /** Repair turns spent on red gates. */
   repairs: number;
   /** The repair answers merged-result gates: green checks land without review. */
@@ -95,7 +101,7 @@ export interface FlowState
   signal: Raised | null;
   /** A settler signal paused while a branch-sync conflict gets its turn. */
   paused?: Raised;
-  /** The signal today's reducer raises where this engine repairs at once. */
+  /** The gates signal an old first-red record raised, restored when its settler record answers. */
   skipped?: Raised & { stepIndex: number };
 
   calls: Readonly<Record<string, number>>;
@@ -127,6 +133,4 @@ export interface FlowState
   /** Round each flow step last completed in, and the rounds that got a verdict. */
   completed: ReadonlyMap<string, number>;
   judged: ReadonlySet<number>;
-
-  departures: readonly Departure[];
 }

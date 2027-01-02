@@ -3,28 +3,28 @@
  * records carry, and the small pure predicates a reduction reads (revision
  * start, phase after a step, empty-diff, merge gate names, recovery seals).
  */
-import type { CheckResult } from "../core/checks/types.js";
-import { makeCause } from "./cause.js";
-import type { TerminalFact } from "./derive-types.js";
-import { reviewCancels } from "./execution-review-records.js";
-import { followUpReviewDropInRecord } from "./follow-up-review-verdicts.js";
+import type { CheckResult } from "../../core/checks/types.js";
+import { makeCause } from "../cause.js";
+import type { TerminalFact } from "./types.js";
+import { reviewCancels } from "../execution-review-records.js";
+import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   attributedFailures,
   checksAttributed,
   isInfraCheck,
-} from "./gate-predicates.js";
-import { type OutputKind, outcomeCompleted } from "./output-kind.js";
-import { agentSteps, isAdjudicatorStep } from "./review.js";
-import { SPIKE_REPORT_CHECK, spikeReportPath } from "./spike-report-ref.js";
+} from "../gate-predicates.js";
+import { type OutputKind, outcomeCompleted } from "../output-kind.js";
+import { agentSteps, isAdjudicatorStep } from "../review.js";
+import { SPIKE_REPORT_CHECK, spikeReportPath } from "../spike-report-ref.js";
 import type {
   FlowDefinition,
   StepRecord,
   TaskFile,
   TaskKind,
   TaskPhase,
-} from "./types.js";
+} from "../types.js";
 
-export { revisionStart } from "./revision-start.js";
+export { revisionStart } from "../revision-start.js";
 
 /**
  * The last terminal fact a slug's records carry. The single source for

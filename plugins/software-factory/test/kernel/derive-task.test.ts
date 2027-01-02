@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { advance, checks, implement, review } from "./derive-builders.js";
 import { cause, script, task } from "./helpers.js";
 import { shippedFlow } from "./shipped-flows.js";

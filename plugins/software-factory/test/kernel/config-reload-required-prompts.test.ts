@@ -8,12 +8,11 @@ import { reloadConfigsIfChanged } from "../../src/kernel/config-reload.js";
 import { execute } from "../../src/kernel/infra-handling-execute.js";
 import type { ApplyOptions } from "../../src/kernel/infra-handling-types.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { cause, task } from "./helpers.js";
+import { cause, outboxMessages, task } from "./helpers.js";
 import {
   DEFAULT_ALIASES,
   cleanupFlowRepo,
   makeRuntime,
-  outboxMessages,
   setupFlowRepo,
 } from "./s2-helpers.js";
 

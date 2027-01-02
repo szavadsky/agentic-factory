@@ -313,19 +313,6 @@ export async function writeTask(
   await runtime.store.writeTask(task);
 }
 
-export async function outboxMessages(
-  runtime: KernelRuntime,
-): Promise<string[]> {
-  const messages: string[] = [];
-  for (const file of await runtime.store.mailbox.files("outbox")) {
-    const text = await runtime.store.mailbox.read("outbox", file);
-    if (text !== null) {
-      messages.push(text);
-    }
-  }
-  return messages;
-}
-
 /**
  * Runs a task's productive flow steps the way dispatch would, without the wave
  * end: tests that need the head to move after the task's checks drive these
@@ -480,6 +467,26 @@ export function scriptSettler(
     return fakeTurnResult(req);
   };
   register();
+}
+
+/** Binds a reviewer approval confirming a blocked or do-not-integrate proposal. */
+export function scriptConfirmStopping(
+  harness: FakeHarness,
+  slug: string,
+  summary = "confirmed the stopping ending",
+): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome({
+        ...outcome({ summary }),
+        ending: { ending: "integrate" },
+        verdict: "approve",
+        changeSummary: "confirm stopping ending",
+      });
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug, step: "review" }) },
+  );
 }
 
 export { scriptStallJudgedNothing, scriptStallLeave } from "./stall-helpers.js";

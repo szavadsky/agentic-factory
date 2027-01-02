@@ -33,7 +33,12 @@ function isTerminalStatus(task: TaskState): boolean {
 function phaseAction(task: TaskState, slug: string): Action | undefined {
   if (task.phase === "checks") return { kind: "checks", slug };
   if (task.phase === "merge") return { kind: "merge", slug };
-  if (task.phase === "finish") return { kind: "finish", slug };
+  if (task.phase === "finish")
+    return {
+      kind: "finish",
+      slug,
+      ...(task.cause !== undefined ? { cause: task.cause } : {}),
+    };
   if (task.phase === "done" || task.phase === "parked")
     return park(
       slug,

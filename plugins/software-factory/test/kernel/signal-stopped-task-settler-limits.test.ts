@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { next } from "../../src/kernel/next.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
@@ -153,7 +153,7 @@ function registerRedBaseSignal(): void {
     });
   });
 
-  it("accepts the red and continues to acceptance on approve", () => {
+  it("keeps the red gate owed on an unadjudicated approve", () => {
     const reduction = reduceTask(
       task("a"),
       [...records, settlerVerdict(9, "approve")],
@@ -161,7 +161,8 @@ function registerRedBaseSignal(): void {
     );
     expect(reduction.pendingSignal).toBeUndefined();
     expect(reduction.park).toBeUndefined();
-    expect(reduction.phase).toBe("qa");
+    expect(reduction.phase).toBe("implement");
+    expect(reduction.gateFix).toBe(true);
   });
 
   it("grants a fresh gate-fix budget on changes", () => {

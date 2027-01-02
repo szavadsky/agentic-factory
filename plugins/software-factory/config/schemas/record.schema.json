@@ -23,6 +23,21 @@
       "type": "string",
       "minLength": 1
     },
+    "outputKind": {
+      "type": "string",
+      "enum": [
+        "implement",
+        "review",
+        "settler",
+        "adjudication",
+        "qa",
+        "general"
+      ]
+    },
+    "flowRevision": {
+      "type": "string",
+      "minLength": 1
+    },
     "round": {
       "type": "integer",
       "minimum": -9007199254740991,

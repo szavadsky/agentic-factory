@@ -6,7 +6,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { next } from "../../src/kernel/next.js";
@@ -209,14 +209,21 @@ async function blockedDrivenPart(
     records,
     runtime.configs.process.flows,
   );
-  expect(state.tasks.task!.status).toBe("parked");
+  expect(state.tasks.task!.status).toBe("ready");
   expect(agentSteps(records)).toEqual(["cotaa"]);
-  // A terminal fact from the park record sets the task's phase to done.
-  expect(state.tasks.task!.phase).toBe("done");
-  // The phase derived from the parked records ends in `done`, never a
-  // step whose predecessor never completed.
-  expect(next(state, runtime.limits, new Set())).not.toContainEqual(
-    expect.objectContaining({ step: "cotbb" }),
+  // A blocked proposal waits for the reviewer; the reviewer's unfinished
+  // predecessor keeps it out of the next actions while cotbb still runs.
+  expect(state.tasks.task!.phase).toBe("cotbb");
+  expect(state.tasks.task!.park).toBeUndefined();
+  const actions = next(state, runtime.limits, new Set());
+  expect(actions).toContainEqual({
+    kind: "step",
+    slug: "task",
+    step: "cotbb",
+    round: 1,
+  });
+  expect(actions).not.toContainEqual(
+    expect.objectContaining({ step: "review" }),
   );
 }
 
@@ -226,9 +233,7 @@ function runExplorationChainTest(): void {
     const prompts: string[] = [];
     await runDispatchScenario({
       tasks: [
-        ...approaches.map((slug) =>
-          task(slug, { kind: "spike", flow: "poc", nogit: true }),
-        ),
+        ...approaches.map((slug) => task(slug, { type: "poc" })),
         task("build", { deps: approaches }),
       ],
       script: (harness) => {

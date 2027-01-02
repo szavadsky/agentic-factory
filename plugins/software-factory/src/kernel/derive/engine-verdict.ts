@@ -1,12 +1,11 @@
 /** What a step's Decision does: review, QA, adjudication and the stuck step. */
-import { changeTargetStep, redStep } from "../src/kernel/flow-steps.js";
-import { gateAdjudicationDecision } from "../src/kernel/gate-adjudication.js";
+import { changeTargetStep, redStep } from "../flow-steps.js";
+import { gateAdjudicationDecision } from "../gate-adjudication.js";
 import {
   type Decision,
   decisionCause,
   type OutputKind,
-  taskOutputKindForStep,
-} from "../src/kernel/output-kind.js";
+} from "../output-kind.js";
 import {
   adjudicationDue,
   isAcceptanceStep,
@@ -15,22 +14,22 @@ import {
   isValidateAdjudicator,
   validateAuthorStep,
   validateRunForReview,
-} from "../src/kernel/review.js";
-import { makeCause } from "../src/kernel/cause.js";
-import type { FlowStep, StepRecord } from "../src/kernel/types.js";
+} from "../review.js";
+import { makeCause } from "../cause.js";
+import type { FlowStep, StepRecord } from "../types.js";
 import {
   advancePast,
   answer,
   clearRepair,
-  depart,
   goTo,
   parkWith,
   raiseAt,
   reject,
   spendChange,
   startRound,
-} from "./replay-flow-moves.js";
-import type { Flow, FlowState } from "./replay-flow-types.js";
+} from "./engine-moves.js";
+import type { Flow, FlowState } from "./engine-types.js";
+import { recordOutputKind } from "./record-kind.js";
 
 /** An ending closes or parks the task; false leaves the turn to its step. */
 export function ending(
@@ -56,6 +55,7 @@ export function ending(
     state.signal = null;
     state.phase = "finish";
     state.ended = true;
+    state.finishCause = decisionCause(kind, record.outcome, decision);
     return true;
   }
   parkWith(state, record, decisionCause(kind, record.outcome, decision));
@@ -85,12 +85,13 @@ export function propose(
     record,
     cause: decisionCause(kind, record.outcome, decision),
   };
-  state.stepIndex = reviewer;
-  state.phase = flow.steps[reviewer]!.id;
+  if (!flow.definition.dag) {
+    state.stepIndex = reviewer;
+    state.phase = flow.steps[reviewer]!.id;
+  }
   state.pending = null;
   state.changesPending = false;
   clearRepair(state);
-  depart(state, record, "TaskFlowEndings");
   return true;
 }
 
@@ -103,18 +104,16 @@ export function routeDecision(
   answeredReview: boolean,
 ) {
   const step = flow.steps[index]!;
-  const kind = taskOutputKindForStep(step);
+  const kind = recordOutputKind(flow, record);
   // An approval never clears a red gate: the repair and its checks stay owed.
   if (
     state.gateFix &&
-    isAcceptanceStep(step) &&
+    (kind.review || kind.qa) &&
     step.id !== redStep(flow.definition)?.id &&
     kind.decide(record.outcome)?.kind === "pass"
-  ) {
-    depart(state, record, "CiCdFailureAdjudication");
+  )
     return;
-  }
-  if (step.qa) qa(flow, state, record, index, kind);
+  if (kind.qa) qa(flow, state, record, index, kind);
   else if (kind.adjudicates) adjudication(flow, state, record, index, kind);
   else if (kind.review) review(flow, state, record, index, step, kind);
   else answer(flow, state, index, answeredReview);
@@ -146,19 +145,24 @@ function qa(
     ),
   });
   const decision = kind.decide(record.outcome);
-  state.replyOnly = false;
-  if (breach !== undefined) invalid(flow, state, index, breach);
-  else if (decision?.kind === "pass") acceptedByQa(flow, state, record, index);
+  if (breach !== undefined) {
+    state.replyOnly = false;
+    invalid(flow, state, index, breach);
+  } else if (decision?.kind === "pass")
+    acceptedByQa(flow, state, record, index);
   else if (decision?.kind === "changes") {
+    state.replyOnly = false;
     startRound(flow, state, record, step);
     state.verdict = "changes";
-  } else
+  } else {
+    state.replyOnly = false;
     invalid(
       flow,
       state,
       index,
       `qa turn delivered no qa verdict: ${record.outcome?.summary ?? "no summary"}`,
     );
+  }
 }
 
 /** QA accepted: gate before the next acceptance unless this tree already passed. */

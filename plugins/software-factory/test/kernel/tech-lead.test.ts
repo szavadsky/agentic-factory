@@ -14,6 +14,7 @@ import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptConfirmStopping,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -148,6 +149,7 @@ async function stopsCheckingOnceRoundsArePart1(
     ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
     return fakeTurnResult(req);
   });
+  scriptConfirmStopping(harness, "beta");
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
@@ -253,6 +255,7 @@ async function resumesDispatchProgressReRunsPart1() {
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
+  scriptConfirmStopping(harness, "beta");
   // Gamma's review rejects: a live park that stays open after beta-2 lands so
   // wave end still has open work to re-check.
   harness.script(writeFileTurn("gamma.txt", "gamma implemented"), {

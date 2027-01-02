@@ -15,7 +15,7 @@ import {
   preexistingRed,
 } from "../../src/kernel/baseline.js";
 import { derive } from "../../src/kernel/derive.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
@@ -186,12 +186,9 @@ describe("a stamped record still charges a new failure", () => {
       [implement(1), checksRecord(2, reds)],
       ONE_FIX_FLOW,
     );
-    expect(first.phase).toBe("stopped-task-settler");
-    expect(first.gateFix).toBeUndefined();
-    expect(first.pendingSignal).toEqual({
-      kind: "gates",
-      evidence: "task checks red on first run: unit",
-    });
+    expect(first.phase).toBe("implement");
+    expect(first.gateFix).toBe(true);
+    expect(first.pendingSignal).toBeUndefined();
 
     const parked = reduceTask(
       task("a"),

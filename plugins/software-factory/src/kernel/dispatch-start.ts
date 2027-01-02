@@ -21,6 +21,7 @@ import type { DispatchState } from "./dispatch-types.js";
 import type { ActionSlotHolds, AgentLease } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
+import { flowRevisionOf } from "./flow-revision.js";
 import type { InfraIncident } from "./infra-types.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import type { MergeResult } from "./integrate.js";
@@ -310,6 +311,13 @@ async function settleKernelIncident(
           round: taskState.round,
           revision: task.revision,
           architect: taskArchitect(task),
+          ...(state.runtime.configs.process.flows[task.flow] !== undefined
+            ? {
+                flowRevision: flowRevisionOf(
+                  state.runtime.configs.process.flows[task.flow]!,
+                ),
+              }
+            : {}),
         },
         makeCause(
           "blocked",

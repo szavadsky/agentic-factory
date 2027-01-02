@@ -48,13 +48,10 @@ function stillLoopsImplementerWhenRedCheckPart1() {
     }),
   ];
   const state = derive(tasks, prefix);
-  expect(state.tasks.a!.phase).toBe("stopped-task-settler");
+  expect(state.tasks.a!.phase).toBe("implement");
   expect(state.tasks.a!.park).toBeUndefined();
-  expect(state.tasks.a!.gateFix).toBeUndefined();
-  expect(state.tasks.a!.pendingSignal).toEqual({
-    kind: "gates",
-    evidence: "task checks red on first run: unit",
-  });
+  expect(state.tasks.a!.gateFix).toBe(true);
+  expect(state.tasks.a!.pendingSignal).toBeUndefined();
 
   // The first zero-edit earns one more fix turn; an identical red then names
   // only the actionable red: the unstartable gate is not a verdict on the task.

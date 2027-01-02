@@ -14,7 +14,6 @@ import {
   scriptSettler,
   scriptStallLeave,
   type setupFlowRepo,
-  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
@@ -158,19 +157,6 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
     "factory: merge later task",
   );
 
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
-          summary: "the red is broken by the task branch",
-          verdict: "changes",
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "stopped-task-settler" }) },
-  );
   let sawSince = false;
   harness.script((req, ctx) => {
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));

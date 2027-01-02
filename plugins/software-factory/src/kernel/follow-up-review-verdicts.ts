@@ -1,7 +1,7 @@
 /**
  * Pure record-only derivation of tech-lead follow-up review verdicts and
  * missing-slug reminder findings. Kept independent of `concern-dispositions.ts`
- * so both `derive-task-facts.ts` and `concern-dispositions.ts` can read it
+ * so both `derive/facts.ts` and `concern-dispositions.ts` can read it
  * with no import cycle.
  */
 

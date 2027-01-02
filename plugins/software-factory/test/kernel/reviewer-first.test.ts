@@ -286,7 +286,8 @@ describe("reviewer-first PM concern gating", () => {
         forward: [],
       } as never,
     });
-    expect(judgeIds([blocked], tasks)).toEqual([CONCERN_ID]);
+    // A blocked proposal waits for the reviewer before the task ends.
+    expect(judgeIds([blocked], tasks)).toEqual([]);
   });
 
   it("offers moot and gating concerns at once", () => {

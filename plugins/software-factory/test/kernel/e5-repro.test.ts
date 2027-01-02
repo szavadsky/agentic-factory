@@ -86,19 +86,6 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           ctx.writeOutcome(done("feature implemented"));
           return fakeTurnResult(req);
         });
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "the task broke the package gate",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "stopped-task-settler" }) },
-        );
         harness.script((req, ctx) => {
           fs.writeFileSync(
             path.join(req.cwd!, "fix-attempt.txt"),
@@ -270,19 +257,6 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
             return fakeTurnResult(req);
           });
         }
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "the task broke the package gate",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "stopped-task-settler" }) },
-        );
         scriptSettler(harness, {
           summary:
             "the task broke the package gate and the fixes did not restore it",

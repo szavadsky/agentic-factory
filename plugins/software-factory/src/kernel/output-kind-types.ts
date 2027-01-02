@@ -33,8 +33,16 @@ export interface TurnFacts {
   knownDebts?: ReadonlySet<string>;
 }
 
-export type OutputKindName =
-  "implement" | "review" | "settler" | "adjudication" | "qa" | "general";
+export const OUTPUT_KIND_NAMES = [
+  "implement",
+  "review",
+  "settler",
+  "adjudication",
+  "qa",
+  "general",
+] as const;
+
+export type OutputKindName = (typeof OUTPUT_KIND_NAMES)[number];
 
 /** One output kind's schema, delivery check, and routing decision. */
 export interface OutputKind {

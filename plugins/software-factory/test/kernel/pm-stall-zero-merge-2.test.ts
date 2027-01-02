@@ -9,7 +9,12 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { causeText, task } from "./helpers.js";
-import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  scriptConfirmStopping,
+  whenTurn,
+} from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 import { holdOpenConcerns } from "./stall-helpers.js";
@@ -149,6 +154,7 @@ async function splitsParkedParkIntoOneTaskPerPart1(
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
+  scriptConfirmStopping(harness, "alpha");
 
   return { runtime };
 }
@@ -323,6 +329,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart5(): void {
           },
           { when: whenTurn({ slug: "alpha", step: "implement" }) },
         );
+        scriptConfirmStopping(harness, "alpha");
       },
       assert: ({ dispatch: result, harness, records, state }) => {
         expect(result.reason).toBe("drained");
@@ -356,6 +363,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart6(): void {
           },
           { when: whenTurn({ slug: "alpha", step: "implement" }) },
         );
+        scriptConfirmStopping(harness, "alpha");
         // Two rungs, one alias: both omit stallRoutes, so the ladder exhausts.
         for (let i = 0; i < 2; i++) {
           harness.script(

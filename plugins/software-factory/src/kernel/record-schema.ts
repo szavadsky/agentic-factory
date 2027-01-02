@@ -15,6 +15,7 @@ import {
   type Usage,
 } from "../harness/types.js";
 import type { DrainedEpic } from "./dispatch-types.js";
+import { OUTPUT_KIND_NAMES } from "./output-kind-types.js";
 import { slowFastModeSchema } from "./slow-fast-mode.js";
 import { ARCHITECT_REASONS } from "./types/flow.js";
 import {
@@ -268,6 +269,8 @@ const rawStepRecordSchema = z
     slug: z.string().optional(),
     step: z.string().min(1),
     prompt: z.string().min(1).optional(),
+    outputKind: z.enum(OUTPUT_KIND_NAMES).optional(),
+    flowRevision: z.string().min(1).optional(),
     round: z.number().int(),
     actor: z.enum(["agent", "script"]),
     owner: recordOwnerSchema.optional(),

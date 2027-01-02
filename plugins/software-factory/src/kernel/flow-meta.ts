@@ -3,11 +3,13 @@
  * a park with the task's revision, and the post-advance tree derive uses as
  * the empty-diff baseline.
  */
+import { flowRevisionOf } from "./flow-revision.js";
 import type { StepRun, TaskMeta } from "./flow-types.js";
 import { appendPark, scriptMeta } from "./record.js";
 import { taskArchitect } from "./tasks.js";
 import type {
   Cause,
+  FlowDefinition,
   KernelRuntime,
   ParkEvidence,
   TaskFile,
@@ -19,6 +21,7 @@ export function taskMeta(
   task: TaskFile,
   state: TaskState,
   iteration: number,
+  flow?: FlowDefinition,
 ): TaskMeta {
   return {
     iteration,
@@ -26,6 +29,7 @@ export function taskMeta(
     round: state.round,
     revision: task.revision,
     architect: taskArchitect(task),
+    ...(flow !== undefined ? { flowRevision: flowRevisionOf(flow) } : {}),
   };
 }
 
@@ -68,6 +72,7 @@ export async function recordBaseAdvance(
       slug: meta.slug,
       round: meta.round,
       ...(meta.architect ? { architect: meta.architect } : {}),
+      flowRevision: meta.flowRevision,
     }),
     { ok: true, commit, tree, ...(headTree !== undefined ? { headTree } : {}) },
   );

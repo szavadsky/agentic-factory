@@ -18,7 +18,7 @@ import type {
   ArchiveReport,
   ArchiveTurnBudget,
 } from "./context-archive-types.js";
-import { terminalFactFromRecords } from "./derive-task-facts.js";
+import { terminalFactFromRecords } from "./derive/facts.js";
 import { iterationPackBytesOf } from "./record.js";
 import { KERNEL_TASK_WRITER } from "./task-writer.js";
 import { TaskFileError } from "./tasks.js";

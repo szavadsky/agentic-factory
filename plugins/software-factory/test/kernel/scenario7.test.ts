@@ -16,7 +16,11 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
-import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import {
+  scriptConfirmStopping,
+  scriptStallLeave,
+  whenTurn,
+} from "./s2-helpers.js";
 import { scriptStallJudgedNothing } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -113,6 +117,7 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
     },
     { when: whenTurn({ slug: "p", step: "implement" }) },
   );
+  scriptConfirmStopping(harness, "p");
 }
 
 function scriptSecondIteration(harness: FakeHarness, goalDir: string): void {

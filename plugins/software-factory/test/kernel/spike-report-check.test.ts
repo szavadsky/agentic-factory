@@ -33,7 +33,6 @@ import {
   scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
-  whenTurn,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { integrated, outcome } from "./test-env.js";
@@ -335,19 +334,6 @@ function spikeReportCheckPart1() {
       tasks: [spike("no-report")],
       script: (harness) => {
         implementTurn(harness, "no-report", "looked around");
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "the missing report is the task's; fix it",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "stopped-task-settler" }) },
-        );
         implementTurn(harness, "no-report", "wrote it down", "# Finding\nA.\n");
         approveTurn(harness);
       },
@@ -356,7 +342,6 @@ function spikeReportCheckPart1() {
         expect(names(records)).toEqual([
           "implement",
           "checks",
-          "stopped-task-settler",
           "implement",
           "checks",
           "review",

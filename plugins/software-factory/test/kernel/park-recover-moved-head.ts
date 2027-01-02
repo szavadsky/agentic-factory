@@ -105,6 +105,7 @@ export function scriptZetaAndReviews(harness: FakeHarness): void {
   };
   harness.script(approve, { when: whenTurn({ step: "review" }) });
   harness.script(approve, { when: whenTurn({ step: "review" }) });
+  harness.script(approve, { when: whenTurn({ step: "review" }) });
 }
 
 /** Scripts the PM's amend of beta and records the head it ran against. */

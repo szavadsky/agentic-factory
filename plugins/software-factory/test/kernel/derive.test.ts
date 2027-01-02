@@ -185,14 +185,16 @@ function registerDerivePart4(): void {
     expect(state.tasks.work!.status).toBe("ready");
   });
 
-  it("sends a green implement turn to QA and a red one to the gate settler", () => {
+  it("sends a green implement turn to QA and a red one to the repair step", () => {
     const green = derive([task("a")], [implement(1), doneCheck(2)]);
     expect(green.tasks.a!.phase).toBe("qa");
     expect(green.tasks.a!.round).toBe(1);
 
     const red = derive([task("a")], [implement(1), redCheck(2)]);
-    expect(red.tasks.a!.phase).toBe("stopped-task-settler");
+    expect(red.tasks.a!.phase).toBe("implement");
     expect(red.tasks.a!.round).toBe(1);
+    expect(red.tasks.a!.gateFix).toBe(true);
+    expect(red.tasks.a!.pendingSignal).toBeUndefined();
   });
 }
 
@@ -322,7 +324,8 @@ function registerDerivePart8(): void {
       ],
     );
     expect(blocked.tasks.a!.status).toBe("ready");
-    expect(causeText(blocked.tasks.a!.park)).toContain("missing API");
+    expect(blocked.tasks.a!.phase).toBe("review");
+    expect(blocked.tasks.a!.park).toBeUndefined();
 
     const failed = derive(
       [task("a")],

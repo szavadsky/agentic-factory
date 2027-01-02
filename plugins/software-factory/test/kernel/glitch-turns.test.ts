@@ -9,7 +9,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { reportsUsage, zeroUsage } from "../../src/harness/usage.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";

@@ -11,6 +11,7 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import type { DrainedEpic } from "../dispatch-types.js";
+import type { OutputKindName } from "../output-kind-types.js";
 import type { BaseFallback, RefMovePlan } from "../record-types.js";
 import type { SlowFastMode } from "./config.js";
 import type { ArchitectReason, LaunchKind, StepActor } from "./flow.js";
@@ -109,6 +110,10 @@ export interface StepRecord {
   folderStep?: string;
   /** Custom architecture-flow step's prompt name, binding a step id reused across flows to the prompt it ran. */
   prompt?: string;
+  /** The output kind the turn delivered; absent on script and legacy records. */
+  outputKind?: OutputKindName;
+  /** Content revision of the flow definition the record ran under; absent on legacy records. */
+  flowRevision?: string;
   round: number;
   actor: StepActor;
   /** Process/launch identity that opened this record; absent on legacy records. */
@@ -271,6 +276,10 @@ export interface RecordStart {
   step: string;
   /** Custom architecture-flow steps stamp the prompt the turn ran. */
   prompt?: string;
+  /** The output kind the turn delivered; absent on script and legacy records. */
+  outputKind?: OutputKindName;
+  /** Content revision of the flow definition the record ran under; absent on legacy records. */
+  flowRevision?: string;
   round: number;
   actor: StepActor;
   /**

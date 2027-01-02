@@ -18,7 +18,7 @@ describe("output-kind-ownership", () => {
   it("accepts task-leg code that asks OutputKind methods and helpers", () => {
     writeTmpFile(
       root,
-      "src/kernel/derive-task-sample.ts",
+      "src/kernel/derive/sample.ts",
       [
         'import { reviewOutput } from "./output-kind.js";',
         "export function routes(rec: { outcome?: never }): boolean {",
@@ -38,7 +38,7 @@ describe("output-kind-ownership", () => {
   it("reports raw decision-field reads and destructuring in task-leg files", () => {
     writeTmpFile(
       root,
-      "src/kernel/derive-task-sample.ts",
+      "src/kernel/derive/sample.ts",
       [
         "export function routes(outcome: { status?: string; verdict?: string }): unknown {",
         "  const { status } = outcome;",
@@ -54,8 +54,8 @@ describe("output-kind-ownership", () => {
 
     const problems = outputKindOwnershipProblems(root);
     expect(problems).toEqual([
-      "output-kind ownership: src/kernel/derive-task-sample.ts: raw outcome.status destructured at line 2; use an OutputKind",
-      "output-kind ownership: src/kernel/derive-task-sample.ts: raw outcome.verdict read at line 3; use an OutputKind",
+      "output-kind ownership: src/kernel/derive/sample.ts: raw outcome.status destructured at line 2; use an OutputKind",
+      "output-kind ownership: src/kernel/derive/sample.ts: raw outcome.verdict read at line 3; use an OutputKind",
       "output-kind ownership: src/kernel/flow-sample.ts: raw outcome.qa read at line 1; use an OutputKind",
     ]);
   });
@@ -98,17 +98,11 @@ describe("output-kind-ownership", () => {
     );
     writeTmpFile(
       root,
-      "src/kernel/derive-task.ts",
-      "export const statusOf = (outcome: { status?: string }) => outcome.status;\n",
-    );
-    writeTmpFile(
-      root,
       "src/kernel/derive/sample.ts",
       "export const statusOf = (outcome: { status?: string }) => outcome.status;\n",
     );
 
     expect(outputKindOwnershipProblems(root)).toEqual([
-      "output-kind ownership: src/kernel/derive-task.ts: raw outcome.status read at line 1; use an OutputKind",
       "output-kind ownership: src/kernel/derive/sample.ts: raw outcome.status read at line 1; use an OutputKind",
       "output-kind ownership: src/kernel/steward/sample.ts: raw outcome.status read at line 1; use an OutputKind",
     ]);

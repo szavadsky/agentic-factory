@@ -256,6 +256,7 @@ export async function finishCleanResolve(
     round: number;
     revision: number;
     architect?: string;
+    flowRevision?: string;
   },
   stepId: string,
   worktree: string,

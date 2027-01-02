@@ -14,6 +14,7 @@ import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptConfirmStopping,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -54,6 +55,7 @@ async function discardsWhateverTechLeadWritesPart1(
     ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
     return fakeTurnResult(req);
   });
+  scriptConfirmStopping(harness, "beta");
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   scriptStallLeave(harness, ["beta"], undefined, runtime);
   const planPath = path.join(runtime.store.goalDir, "plan.md");

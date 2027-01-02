@@ -5,7 +5,8 @@ import { isOutageFault } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
 import type { derive } from "../derive.js";
 import { deriveForRuntime } from "../runtime-derive.js";
-import { revisionStart } from "../derive-task-facts.js";
+import { revisionStart } from "../derive/facts.js";
+import { flowOf } from "../flow-context.js";
 import { parkTask, taskMeta } from "../flow-meta.js";
 import { judgeGoalHead } from "../integrate.js";
 import { hasStopFile } from "../launch-bounds.js";
@@ -264,11 +265,16 @@ async function parkUnresolvedConflicts(
       .findLast((r) => r.step === "merge");
     const cause = merge?.cause;
     if (cause?.kind !== "conflict") continue;
-    await parkTask(runtime, taskMeta(task, s, iteration), cause, {
-      step: "merge",
-      ...(merge?.seq ? { seq: merge.seq } : {}),
-      ...(s.commit ? { commit: s.commit } : {}),
-    });
+    await parkTask(
+      runtime,
+      taskMeta(task, s, iteration, flowOf(runtime, task)),
+      cause,
+      {
+        step: "merge",
+        ...(merge?.seq ? { seq: merge.seq } : {}),
+        ...(s.commit ? { commit: s.commit } : {}),
+      },
+    );
     parked.add(task.slug);
   }
   return parked;

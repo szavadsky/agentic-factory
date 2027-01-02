@@ -93,7 +93,7 @@ async function finishResolveMerge(run: StepRun) {
   const { runtime, task, state, ensured, resolve } = run;
   const settled = await settleMergeTurn(
     runtime,
-    taskMeta(task, state, run.iteration),
+    taskMeta(task, state, run.iteration, run.flow),
     ensured.path,
     `factory: ${task.slug} merge integration head`,
   );
@@ -149,7 +149,7 @@ async function commitTurn(
   const { runtime, task, state, step, ensured } = run;
   const settled = await commitStep(
     runtime,
-    taskMeta(task, state, run.iteration),
+    taskMeta(task, state, run.iteration, run.flow),
     ensured.path,
     `factory: ${task.slug} ${step.id} r${state.round}`,
   );
@@ -242,7 +242,8 @@ export async function runTurn(
     target,
     cwd: run.turnCwd!,
     meta: {
-      ...taskMeta(task, state, iteration),
+      ...taskMeta(task, state, iteration, run.flow),
+      outputKind: output.name,
       step: step.id,
       ...(step.prompt !== undefined ? { prompt: step.prompt } : {}),
       ...(step.outcomePath === undefined
@@ -305,7 +306,7 @@ async function settleResolveTurn(
       await abortPendingMerges(run);
       await parkTask(
         run.runtime,
-        taskMeta(run.task, run.state, run.iteration),
+        taskMeta(run.task, run.state, run.iteration, run.flow),
         makeCause("conflict", problem),
         turnParkEvidence(run, outcomeDecisionLabel(result.outcome)),
       );
@@ -349,7 +350,7 @@ export async function settleAfterTurn(
     await abortPendingMerges(run);
     await parkTask(
       run.runtime,
-      taskMeta(run.task, run.state, run.iteration),
+      taskMeta(run.task, run.state, run.iteration, run.flow),
       failure,
       {
         seq: result.record.seq,

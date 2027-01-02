@@ -16,6 +16,14 @@ function scriptLaterRoundEnding(harness: FakeHarness, r2: Outcome): void {
   scriptStep(harness, "target", "implement", r2, r2File, 2);
   const changes = integrate("needs revision", { verdict: "changes" });
   scriptStep(harness, "target", "review", changes);
+  scriptStep(
+    harness,
+    "target",
+    "review",
+    integrate("confirmed", { verdict: "approve" }),
+    undefined,
+    2,
+  );
 }
 
 function twoImplementCommits(records: readonly StepRecord[]): [string, string] {

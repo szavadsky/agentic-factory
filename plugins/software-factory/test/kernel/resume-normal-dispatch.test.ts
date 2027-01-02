@@ -88,8 +88,7 @@ describe("resume is normal dispatch", () => {
       evidence: "checks reported crash twice",
     });
 
-    // A step that dies every attempt stops at normal accounting, never a
-    // resume gate: the settler parks on the infra signal instead.
+    // A settling crash the stuck step cannot decide holds the task for the operator.
     const derived = derive(
       [task("a")],
       [
@@ -107,8 +106,13 @@ describe("resume is normal dispatch", () => {
         }),
       ],
     );
-    expect(derived.tasks.a!.phase).toBe("parked");
-    expect(derived.tasks.a!.park?.kind).toBe("infra");
+    expect(derived.tasks.a!.status).toBe("pending");
+    expect(derived.tasks.a!.phase).toBe("held");
+    expect(derived.tasks.a!.park).toBeUndefined();
+    expect(derived.tasks.a!.cause?.kind).toBe("held");
+    expect(derived.tasks.a!.cause?.detail).toContain(
+      "the settler turn stopped twice",
+    );
   });
 
   it("approving a repeated checks crash resumes the gate and a green run advances", () => {

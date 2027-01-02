@@ -56,6 +56,7 @@ export {
   outcomeVerdictOf,
   qaReportOf,
 } from "./output-kind-checks.js";
+export { OUTPUT_KIND_NAMES } from "./output-kind-types.js";
 export type {
   Decision,
   OutputKind,

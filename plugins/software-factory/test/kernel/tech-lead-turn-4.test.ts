@@ -16,6 +16,7 @@ import { missingDepFinding, writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptConfirmStopping,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -318,6 +319,7 @@ function registerTechLeadPart10(): void {
           ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
           return fakeTurnResult(req);
         });
+        scriptConfirmStopping(harness, "beta");
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(

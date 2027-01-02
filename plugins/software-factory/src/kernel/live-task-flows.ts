@@ -1,6 +1,6 @@
 /** Flows named by live task files (no merged, finished or cancelled terminal fact). */
 
-import { terminalFactFromRecords } from "./derive-task-facts.js";
+import { terminalFactFromRecords } from "./derive/facts.js";
 import type { ArtifactStore, StepRecord, TaskFile } from "./types.js";
 import { TERMINAL } from "./worktree/reclaim-state.js";
 

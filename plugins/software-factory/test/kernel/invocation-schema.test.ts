@@ -206,6 +206,7 @@ describe("invocationSchemas narrowing", () => {
       executionReview: { decisions: [], concerns: [], consult: "none" },
       decisions: [{ decision: "do", options: ["a"], rationale: "r" }],
       changeSummary: "changed",
+      concernDismissals: [{ id: "c1", reason: "not valid" }],
       cicdConcern: { kind: "failing", summary: "red" },
     };
     const allFields = Object.keys(removable);

@@ -6,7 +6,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { callLimitForBound } from "../../src/kernel/change-request-default.js";
-import { reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive/task-reduce.js";
 import {
   isLastStoppedTaskSettlerCall,
   STOPPED_TASK_SETTLER_STEP,
@@ -146,18 +146,17 @@ describe("settler bound", () => {
     expect(isLastStoppedTaskSettlerCall(flow, second.settlerCalls)).toBe(true);
   });
 
-  it("parks a changes verdict on the last call instead of granting a fix", () => {
+  it("holds a changes verdict on the last call instead of granting a fix", () => {
     const flow = decideFlow(1);
     const reduction = reduceTask(
       task("a"),
       [...secondRedLoop(), settlerRecord(10, "changes")],
       flow,
     );
-    expect(reduction.phase).toBe("parked");
+    expect(reduction.phase).toBe("held");
     expect(reduction.pendingSignal).toBeUndefined();
-    expect(causeText(reduction.park)).toContain(
-      "changes on the last settler call",
-    );
+    expect(reduction.park).toBeUndefined();
+    expect(reduction.hold).toContain("changes on the last settler call");
     expect(reduction.gateFix).toBeUndefined();
   });
 
@@ -169,13 +168,12 @@ describe("settler bound", () => {
       [...firstRedLoop(), settlerRecord(5, "changes")],
       flow,
     );
-    expect(reduction.phase).toBe("parked");
-    expect(causeText(reduction.park)).toContain(
-      "changes on the last settler call",
-    );
+    expect(reduction.phase).toBe("held");
+    expect(reduction.park).toBeUndefined();
+    expect(reduction.hold).toContain("changes on the last settler call");
   });
 
-  it("ships on the last call and parks the next red signal with its evidence", () => {
+  it("keeps a red gate owed on the last settler approval and holds at the spent bound", () => {
     const flow = decideFlow(1);
     const shipped = reduceTask(
       task("a"),
@@ -183,22 +181,19 @@ describe("settler bound", () => {
       flow,
     );
     expect(shipped.park).toBeUndefined();
-    expect(shipped.phase).toBe("merge");
+    expect(shipped.phase).toBe("implement");
+    expect(shipped.gateFix).toBe(true);
 
     const afterRed = reduceTask(
       task("a"),
       [...secondRedLoop(), settlerRecord(10, "approve"), redMergeGate(11)],
       flow,
     );
-    expect(afterRed.phase).toBe("parked");
+    expect(afterRed.phase).toBe("held");
     expect(afterRed.pendingSignal).toBeUndefined();
-    expect(afterRed.park?.kind).toBe("gates");
-    expect(causeText(afterRed.park)).toContain("the settler spent its 2 calls");
-    expect(afterRed.parkEvidence).toEqual({
-      step: "merge",
-      seq: 11,
-      commit: "c8",
-    });
+    expect(afterRed.park).toBeUndefined();
+    expect(afterRed.hold).toContain("merge gates red after the gate fix: unit");
+    expect(afterRed.hold).toContain("the settler spent its 2 calls");
   });
 
   it("serves the settler turn on the review step's resolved role", async () => {
@@ -406,8 +401,9 @@ describe("settler bound", () => {
         );
         expect(settlerCalls).toHaveLength(2);
 
-        expect(state.tasks.task!.status).toBe("parked");
-        expect(state.tasks.task!.cause?.kind).toBe("gates");
+        expect(state.tasks.task!.status).toBe("pending");
+        expect(state.tasks.task!.phase).toBe("held");
+        expect(state.tasks.task!.cause?.kind).toBe("held");
         expect(causeText(state.tasks.task!.cause)).toContain(
           "the settler spent its 2 calls",
         );

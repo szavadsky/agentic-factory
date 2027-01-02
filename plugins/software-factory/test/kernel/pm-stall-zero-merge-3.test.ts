@@ -15,6 +15,7 @@ import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptConfirmStopping,
   scriptStallLeave,
   whenTurn,
 } from "./s2-helpers.js";
@@ -130,6 +131,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart1(
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
+  scriptConfirmStopping(harness, "alpha");
   harness.script(
     async (req, ctx) => {
       await holdOpenConcerns(runtime);
