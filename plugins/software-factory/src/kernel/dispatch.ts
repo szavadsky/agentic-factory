@@ -20,9 +20,12 @@ import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
 import {
   attachFollowUpHolds,
-  pollFollowUpCheck,
-  takeSettledFollowUpCheck,
-} from "./dispatch-follow-up-check.js";
+  awaitExecutionReview,
+  pollExecutionReview,
+  takeSettledExecutionReview,
+  updateReviewFence,
+} from "./dispatch-execution-review.js";
+import { applyPendingExecutionReview } from "./execution-review-apply.js";
 import { drainForPromote } from "./dispatch-boundary.js";
 import {
   clearSupersededStepFaults,
@@ -120,8 +123,8 @@ async function runAdmitPass(
         // state it changed even when an earlier slot notify landed on an
         // abandoned wait.
         ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
-        ...(state.followUpCheck !== undefined
-          ? [state.followUpCheck.done]
+        ...(state.executionReview !== undefined
+          ? [state.executionReview.done]
           : []),
         ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
         ...(retryWait !== undefined ? [retryWait] : []),
@@ -266,12 +269,19 @@ async function pollStage(
     read.tasks,
     read.recordsBefore,
     read.snapshot,
-    state.followUpCheck?.slugs,
+    state.executionReview?.slugs,
   );
   // A background steer turn records on settlement; the loop wakes and
   // re-reads it on the next pass, so this pass prices the read it already did.
   const turnsUsed = settledTurns(read.recordsBefore, state.iteration);
   await updateDrain(state, polled, read.recordsBefore, turnsUsed);
+  updateReviewFence(
+    state,
+    read.snapshot,
+    read.tasks,
+    read.recordsBefore,
+    polled.hold,
+  );
   return {
     polled,
     records: read.recordsBefore,
@@ -308,14 +318,13 @@ async function concernAndWaveEnd(
   heldSince: { value: number | undefined },
   debounceMs: number,
 ): Promise<DispatchResult | "continue"> {
-  if (stage.polled.hold.followUps && stage.polled.hold.followUps.size > 0) {
-    pollFollowUpCheck(
-      state,
-      stage.snapshot,
-      stage.records,
-      stage.polled.hold.followUps,
-    );
-  }
+  pollExecutionReview(
+    state,
+    stage.snapshot,
+    stage.tasks,
+    stage.records,
+    stage.polled.hold,
+  );
   // The debounced/fast-path concern turn is the wave-end stall route in
   // concerns mode, tracked beside admission; wave end waits for any
   // tracked PM turn before finishing.
@@ -350,6 +359,9 @@ async function terminalStop(
   const pm = await awaitPmTurn(state);
   if (pm.error !== undefined) return pollErrorResult(state, pm.error);
   if (pm.waited) return "continue";
+  const review = await awaitExecutionReview(state);
+  if (review.error !== undefined) return pollErrorResult(state, review.error);
+  if (review.waited) return "continue";
   await settleRunning(state);
   // A final settle must answer its spike steer before the launch stops:
   // a terminal goal never reaches the boundary that would answer it.
@@ -419,6 +431,7 @@ export async function runDispatch(
   runtime: KernelRuntime,
   opts: DispatchOptions,
 ): Promise<DispatchResult> {
+  await applyPendingExecutionReview(runtime);
   const prepared = await prepareDispatch(runtime, opts);
   if ("reason" in prepared) return prepared;
   const state = prepared;
@@ -435,11 +448,13 @@ export async function runDispatch(
       if (settledPm?.error !== undefined) {
         return pollErrorResult(state, settledPm.error);
       }
-      const settledFollowUp = takeSettledFollowUpCheck(state);
-      if (settledFollowUp?.error !== undefined) {
-        return pollErrorResult(state, settledFollowUp.error);
+      const settledReview = takeSettledExecutionReview(state);
+      if (settledReview?.error !== undefined) {
+        return pollErrorResult(state, settledReview.error);
       }
       const read = await readLoop(state);
+      if (await applyPendingExecutionReview(runtime, read.recordsBefore))
+        continue;
       clearSupersededStepFaults(state, read.snapshot);
       if (read.snapshot.terminal) {
         const stop = await terminalStop(state, read);

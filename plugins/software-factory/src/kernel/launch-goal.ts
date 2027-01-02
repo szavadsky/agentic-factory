@@ -13,6 +13,7 @@ import { runInSandbox } from "../core/sandbox.js";
 import { errorMessage } from "../core/text.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
+import { applyPendingExecutionReview } from "./execution-review-apply.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
 import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
 import { deriveForRuntime } from "./runtime-derive.js";
@@ -119,6 +120,7 @@ async function handleInfraWait(
 async function runIterations(run: GoalRun): Promise<void> {
   while (run.loopIndex < run.runtime.limits.iterations) {
     if (await preIterationStop(run)) return;
+    await applyPendingExecutionReview(run.runtime);
     const before = deriveForRuntime(
       run.runtime,
       await run.store.listTasks(),

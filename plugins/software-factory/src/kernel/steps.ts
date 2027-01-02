@@ -8,3 +8,6 @@ export const STALL_ROUTES_STEP = "stall-routes";
 
 /** Script step committing a plan-check turn's routes; one record per plan-check round. */
 export const PLAN_CHECK_ROUTES_STEP = "plan-check-routes";
+
+/** Script step applying an execution-review decision. */
+export const EXECUTION_REVIEW_APPLY_STEP = "execution-review-apply";

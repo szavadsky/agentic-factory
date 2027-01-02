@@ -2,6 +2,7 @@
 
 import { isOutageStop } from "../harness/fallback.js";
 import { infraCause, stopDetail } from "./cause.js";
+import { isExecutionReviewRecord } from "./execution-review-records.js";
 import type { StepRecord } from "./types.js";
 
 /** True when a plan-check record is a background follow-up review (not a boundary/wave-end check). */
@@ -12,6 +13,7 @@ export function isFollowUpReviewCheck(record: StepRecord): boolean {
 /** True when a plan-check record delivered a valid report (not an outage or failed/empty turn). */
 export function isCompletedPlanCheck(record: StepRecord): boolean {
   return (
+    !isExecutionReviewRecord(record) &&
     record.outcome?.status === "done" &&
     record.outcome.planCheck !== undefined &&
     !(record.stop?.kind === "infra" && isOutageStop(record.stop))

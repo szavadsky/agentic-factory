@@ -3,6 +3,7 @@
 import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import type { reduceTask } from "../derive-task.js";
+import { executionReviewCancelInRecord } from "../execution-review-records.js";
 import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   BUILTIN_INGESTION_IDS,
@@ -111,7 +112,8 @@ export function reduceTasks(
     const recs = sorted.filter(
       (r) =>
         r.slug === task.slug ||
-        followUpReviewDropInRecord(r, task.slug) !== undefined,
+        followUpReviewDropInRecord(r, task.slug) !== undefined ||
+        executionReviewCancelInRecord(r, task.slug) !== undefined,
     );
     const reduction = reducer(task, recs, flowFor(task.flow, flows));
     reductions.set(task.slug, reduction);

@@ -150,8 +150,10 @@ export interface DispatchState {
   concernWindow?: { ids: ReadonlySet<string>; since: number };
   /** The one boundary PM turn (concern or steer) tracked in the background; never two at once. */
   pmTurn?: PmTurnHandle;
-  /** The one background tech-lead turn judging waiting PM follow-up tasks. */
-  followUpCheck?: FollowUpCheckHandle;
+  /** The one background tech-lead execution review turn. */
+  executionReview?: ExecutionReviewHandle;
+  /** True while an execution review is due or accepted and not yet applied. */
+  reviewFence?: boolean;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
@@ -202,9 +204,9 @@ export interface PmTurnHandle {
   settled: boolean;
 }
 
-/** One tracked background tech-lead turn judging waiting PM follow-ups. */
-export interface FollowUpCheckHandle {
-  /** Waiting follow-up slugs this turn was asked to judge. */
+/** One tracked background tech-lead execution review turn. */
+export interface ExecutionReviewHandle {
+  /** Waiting follow-up slugs this review names and releases. */
   slugs: readonly string[];
   /** Settles once the tech lead record is sealed (or captured an owner-only fault). */
   done: Promise<void>;

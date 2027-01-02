@@ -14,6 +14,7 @@ import type {
 } from "./concern-disposition-types.js";
 import { concernProvenance } from "./concern-provenance.js";
 import { baseContinuations } from "./derive/shared.js";
+import { executionReviewCancels } from "./execution-review-records.js";
 import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
 import {
   isIncompleteGateEvidence,
@@ -307,6 +308,7 @@ export function taskLandedMaps(sorted: readonly StepRecord[]): {
     if ((rec.step === "merge" || rec.step === "finish") && rec.ok)
       landedAt.set(rec.slug, Math.max(landedAt.get(rec.slug) ?? -1, rec.seq));
   }
+  for (const slug of executionReviewCancels(sorted).keys()) cancelled.add(slug);
   return { landedAt, cancelled };
 }
 

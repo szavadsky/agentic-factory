@@ -18,7 +18,12 @@
  */
 import { deriveConcerns } from "./concern-dispositions.js";
 import { devLaneAllows } from "./dev-gating.js";
-import { drainAllows, holdAllows, turnAllows } from "./dispatch-admit.js";
+import {
+  drainAllows,
+  holdAllows,
+  reviewFenceAllows,
+  turnAllows,
+} from "./dispatch-admit.js";
 import { blockingStallSeq } from "./dispatch-holds.js";
 import {
   awaitHeldWindow,
@@ -98,6 +103,7 @@ function stepFillsCapacity(
   hold?: ActiveHolds,
 ): boolean {
   if (!drainAllows(state, task)) return false;
+  if (!reviewFenceAllows(state, task, taskState)) return false;
   if (hold !== undefined && !holdAllows(state, task.slug, hold)) return false;
   if (!turnAllows(state, turnsUsed)) return false;
   return (
@@ -114,6 +120,7 @@ function scriptFillsCapacity(
   hold?: ActiveHolds,
 ): boolean {
   if (taskState.turns === 0 && !drainAllows(state, task)) return false;
+  if (!reviewFenceAllows(state, task, taskState)) return false;
   return !(
     hold !== undefined &&
     (hold.slugs.has(task.slug) || hold.followUps?.has(task.slug)) &&
@@ -299,7 +306,7 @@ async function startConcernTurn(
 
 /** Whether a tracked PM turn, follow-up check, or stop signal makes this pass idle; a stop clears the window. */
 function concernTurnIdle(state: DispatchState): boolean {
-  if (state.pmTurn !== undefined || state.followUpCheck !== undefined)
+  if (state.pmTurn !== undefined || state.executionReview !== undefined)
     return true;
   if (concernPollBlocked(state)) {
     state.concernWindow = undefined;
@@ -369,6 +376,7 @@ export async function pollConcernTurn(
   if (concernTurnIdle(state)) return idle;
   if (!(await state.runtime.store.plans.exists())) return idle;
   if (state.pmTurn !== undefined) return idle;
+  if (state.executionReview !== undefined) return idle;
   const standing = triggerStanding(state, snapshot, tasks, records, hold);
   if (standing === undefined) {
     state.concernWindow = undefined;

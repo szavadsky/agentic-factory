@@ -6,6 +6,7 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { makeCause } from "./cause.js";
 import type { TerminalFact } from "./derive-types.js";
+import { executionReviewCancelInRecord } from "./execution-review-records.js";
 import { followUpReviewDropInRecord } from "./follow-up-review-verdicts.js";
 import {
   attributedFailures,
@@ -55,6 +56,12 @@ export function terminalFactFromRecords(
         cause: makeCause("note", `dropped by tech lead: ${drop.reason}`),
       };
     }
+    const cancel = executionReviewCancelInRecord(rec, slug);
+    if (cancel !== undefined)
+      out = {
+        status: "cancelled",
+        cause: makeCause("note", `cancelled by tech lead: ${cancel.reason}`),
+      };
   }
   return out;
 }

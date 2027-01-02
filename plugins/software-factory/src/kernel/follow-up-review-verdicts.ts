@@ -5,6 +5,11 @@
  * with no import cycle.
  */
 
+import {
+  executionReviewNotRunReason,
+  isCompletedExecutionReview,
+  isExecutionReviewRecord,
+} from "./execution-review-records.js";
 import type { FollowUpReviewVerdict } from "./follow-up-review-types.js";
 import {
   isCompletedPlanCheck,
@@ -46,8 +51,11 @@ export function followUpReviewVerdicts(
           ])
         : [],
     );
-    const fallbackReason =
-      planCheckNotRunReason(rec) ?? "tech lead did not run";
+    const fallbackReason = isExecutionReviewRecord(rec)
+      ? isCompletedExecutionReview(rec)
+        ? "released by execution review"
+        : (executionReviewNotRunReason(rec) ?? "execution review did not run")
+      : (planCheckNotRunReason(rec) ?? "tech lead did not run");
     for (const rawSlug of named) {
       const slug = normalizeSlug(rawSlug);
       const entry = bySlug.get(slug);

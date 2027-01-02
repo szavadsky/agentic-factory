@@ -285,7 +285,8 @@ export async function pollSteers(
   if (batch.waitMs > 0) return { hold, heldMs: batch.waitMs };
   // One boundary PM turn at a time: a tracked concern or steer turn keeps
   // the route slot until it settles and reloads holds.
-  if (state.pmTurn !== undefined) return { hold };
+  if (state.pmTurn !== undefined || state.executionReview !== undefined)
+    return { hold };
   const claim = claimSteers(state, candidates);
   if (claim.length === 0) return { hold };
   await startPmTurnWithBaseline(state, "steer", () =>

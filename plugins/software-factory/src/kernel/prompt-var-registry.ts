@@ -43,6 +43,7 @@ const SAMPLES_BY_LEVEL = {
     class_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/class.yaml",
     code_map_path: "dry-run code_map_path",
+    concern_history_path: "dry-run concern_history_path",
     digest_out_path: "",
     digest_path: "",
     epic: "dry-run-epic",
@@ -101,6 +102,10 @@ const SAMPLES_BY_LEVEL = {
     open_concerns_summary: "dry-run open_concerns_summary",
     follow_up_reviews_path: "dry-run follow_up_reviews_path",
     follow_up_reviews_summary: "dry-run follow_up_reviews_summary",
+    execution_review_path: "dry-run execution_review_path",
+    execution_review_summary: "dry-run execution_review_summary",
+    queue_dir: "dry-run queue_dir",
+    tech_lead_job: "check",
     pass: "dry-run pass",
     plan_checks: "none",
     plan_diff_path: "dry-run plan_diff_path",

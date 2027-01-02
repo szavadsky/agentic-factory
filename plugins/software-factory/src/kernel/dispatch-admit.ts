@@ -7,6 +7,7 @@
 
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
+import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { devLaneAllows } from "./dev-gating.js";
@@ -159,6 +160,19 @@ export function holdAllows(
   return !hold.slugs.has(slug) && !hold.followUps?.has(slug);
 }
 
+export function reviewFenceAllows(
+  state: DispatchState,
+  task: TaskFile,
+  taskState: TaskState,
+): boolean {
+  return (
+    !state.reviewFence ||
+    task.type === CICD_REPAIR_TYPE ||
+    taskState.started === true ||
+    state.started.has(task.slug)
+  );
+}
+
 /** The turn budget counts running turns too, so admissions never overshoot. */
 export function turnAllows(state: DispatchState, turnsUsed: number): boolean {
   const limit = state.runtime.limits.iterationTurns;
@@ -182,6 +196,7 @@ function admitStep(
   if (hasStopFile(state.runtime)) return;
   if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
+  if (!reviewFenceAllows(state, task, taskState)) return;
   if (!turnAllows(state, turnsUsed)) return;
   if (
     state.agentGate !== undefined &&
@@ -222,6 +237,7 @@ function admitScript(
     taskState.turns === 0
   )
     return;
+  if (!reviewFenceAllows(state, task, taskState)) return;
   const script = tryAcquireScriptSlot(state.runtime, action.kind === "checks");
   if (script === undefined) return;
   startAction(state, action, taskState, task, false, script);

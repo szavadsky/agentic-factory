@@ -162,6 +162,7 @@ export type {
   ConfigBundle,
   ConfigFiles,
   ConfigHashes,
+  ExecutionReviewConfig,
   FallbackModelConfig,
   GateConfig,
   GitBackEndConfig,

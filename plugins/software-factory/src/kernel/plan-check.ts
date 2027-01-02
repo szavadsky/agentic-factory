@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
@@ -7,8 +8,10 @@ import {
   isCountedRecord,
   makeCause,
 } from "./cause.js";
+import { CONCERN_HISTORY_DIR } from "./concern-history.js";
 import type { PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
+import { isExecutionReviewRecord } from "./execution-review-records.js";
 import { boundaryTarget } from "./flow-context.js";
 import { followUpReviewBrief } from "./follow-up-review.js";
 import { type Hold, readHolds } from "./mailbox.js";
@@ -61,6 +64,16 @@ export {
   planSlugs,
   validatePlanCheck,
 } from "./plan-check-outcome.js";
+
+export function concernHistoryPath(
+  runtime: Pick<KernelRuntime, "store">,
+): string {
+  const path = runtime.store.pathOf({
+    area: "goal",
+    rel: CONCERN_HISTORY_DIR,
+  });
+  return fs.existsSync(path) ? path : "";
+}
 
 /** Non-terminal task slugs, sorted: the work a boundary still owes the goal. */
 export function openWork(state: State): string[] {
@@ -168,6 +181,10 @@ export function planCheckVars(
           .sort((a, b) => a.slug.localeCompare(b.slug))
       : [];
   return {
+    tech_lead_job: "check",
+    queue_dir: "",
+    execution_review: "",
+    concern_history_path: concernHistoryPath(runtime),
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
     plans: formatPlanList(plans),
@@ -350,6 +367,7 @@ async function runPlanCheckTurn(
       ),
       expectation: KERNEL_TURN_STEPS[TECH_LEAD_STEP],
       outcomeSchema: kernelStepOutcomeSchema(TECH_LEAD_STEP),
+      extraOutcomeFields: ["planCheck"],
       checks: [
         {
           kind: "plan-check",
@@ -398,6 +416,7 @@ export function latestPlanCheck(
         record.actor === "agent" &&
         record.architect === epic &&
         !isFollowUpReviewCheck(record) &&
+        !isExecutionReviewRecord(record) &&
         isCountedRecord(record) &&
         (isCompletedPlanCheck(record) ||
           planCheckNotRunReason(record) !== undefined),

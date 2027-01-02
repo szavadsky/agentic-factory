@@ -18,6 +18,7 @@ import type {
   Limits,
   PlanReviewOutcome,
   ProcessConfig,
+  State,
   TaskKind,
 } from "../types.js";
 
@@ -55,6 +56,14 @@ export type StepCheck =
       concernIds: ReadonlySet<string>;
       takenSlugs: ReadonlySet<string>;
       followUpReviewSlugs?: ReadonlySet<string>;
+    }
+  | {
+      kind: "execution-review";
+      iteration: number;
+      queueDir: string;
+      taskTexts: Map<string, string>;
+      state: State;
+      concernIds: ReadonlySet<string>;
     }
   | { kind: "plan-review" }
   | { kind: "plan-return"; findings: PlanReviewOutcome }

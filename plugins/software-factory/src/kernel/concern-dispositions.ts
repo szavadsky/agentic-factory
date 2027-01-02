@@ -44,6 +44,7 @@ import {
   markDismissed,
 } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
+import { isCompletedExecutionReview } from "./execution-review-records.js";
 import { followUpReviewDrops } from "./follow-up-review-verdicts.js";
 import { isCleanupUnresolved } from "./gate-predicates.js";
 import { applyReviewDismissals, reviewDismissals } from "./review-pushback.js";
@@ -55,6 +56,7 @@ import type {
   StepRecord,
   TaskFile,
 } from "./types.js";
+import { normalizeSlug } from "./types.js";
 
 export type {
   ConcernDerivation,
@@ -152,6 +154,43 @@ function applyPlanCheckEntries(
       const state = states.get(id);
       if (!state || state.derived.kind === "debt") continue;
       applyPlanCheckEntry(state, rec, id, entry, reopenedAt);
+    }
+  }
+}
+
+/** One record's execution review entries as dispositions. */
+function applyExecutionReviewEntries(
+  states: Map<string, State>,
+  rec: StepRecord,
+  resolve: ResolveRef,
+): void {
+  if (!isCompletedExecutionReview(rec)) return;
+  for (const entry of rec.outcome?.executionReview?.concerns ?? []) {
+    for (const id of resolve(entry.id)) {
+      const state = states.get(id);
+      if (!state || state.derived.kind === "debt") continue;
+      if (entry.action === "resolve") {
+        markAddressed(state, rec.seq, { reason: entry.reason });
+      } else if (entry.action === "dismiss") {
+        markDismissed(state, rec.seq, entry.reason);
+      } else if (entry.action === "architect") {
+        state.disposition = {
+          id,
+          kind: "architect",
+          seq: rec.seq,
+          reason: entry.reason,
+        };
+      } else if (entry.action === "task" && entry.slug) {
+        state.followUpSlug = normalizeSlug(entry.slug);
+        state.followUpSeq = rec.seq;
+        state.disposition = {
+          id,
+          kind: "follow-up",
+          seq: rec.seq,
+          slug: state.followUpSlug,
+          reason: entry.reason,
+        };
+      }
     }
   }
 }
@@ -373,6 +412,7 @@ export function deriveConcerns(
     applyOutcomeRaises(states, rec, visible);
     applyArchitectTurn(states, rec, sorted, bySlug);
     applyPlanCheckEntries(states, rec, resolve, reopenedAt);
+    applyExecutionReviewEntries(states, rec, resolve);
     applyDebtClosedEntries(states, rec, resolve);
     applyReviewDismissals(
       states,

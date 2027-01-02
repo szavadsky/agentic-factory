@@ -21,6 +21,7 @@ import {
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
 import { infraCause } from "./cause.js";
+import { applyPendingExecutionReview } from "./execution-review-apply.js";
 import { hasStopFile } from "./launch-bounds.js";
 import type { KernelRuntime } from "./types.js";
 
@@ -34,6 +35,7 @@ export async function runBoundary(
   runtime: KernelRuntime,
   opts: BoundaryOptions,
 ): Promise<BoundaryResult> {
+  await applyPendingExecutionReview(runtime);
   const context = await prepareBoundary(runtime, opts);
   const stopResult = () =>
     boundaryResult(context, "continue", { stoppedByFile: true });
