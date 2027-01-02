@@ -9,6 +9,7 @@ import {
   persistedFailureKeys,
   updateRepairEntry,
 } from "./cicd-repair-index.js";
+import { mergedRepairInAllTrees } from "./cicd-repair-landed.js";
 import {
   CICD_REPAIR_TYPE,
   type CicdRepairFailure,
@@ -204,6 +205,9 @@ export async function seedRepairIndex(
   const ledger = await readGateLedger(runtime.store);
   let changed = false;
   for (const task of unindexed) {
+    // Retirement: skip repairs already landed in every tree.
+    if (await mergedRepairInAllTrees(runtime, state, records, task.slug))
+      continue;
     const protectedKeys = new Set(
       index.repairs
         .filter(

@@ -19,22 +19,15 @@ import {
   writeRepairIndex,
 } from "./cicd-repair-index.js";
 import { seedRepairIndex } from "./cicd-repair-seed.js";
+import { addSkip, clearAllSkipsOf, skipListPath } from "./cicd-skip.js";
+import { mergedRepairInAllTrees } from "./cicd-repair-landed.js";
 import {
-  addSkip,
-  clearSkipsOf,
-  readSkips,
-  skipListPath,
-  transferSkipsOwner,
-} from "./cicd-skip.js";
-import {
-  CICD_ARCHITECT_OWNER,
   CICD_REPAIR_TYPE,
   repairTaskShape,
   type CicdRepairEvidence,
   type CicdRepairFailure,
   type CicdRepairIndex,
   type CicdRepairIndexEntry,
-  type CicdSkipEntry,
   type OpenCicdRepairRequest,
 } from "./cicd-repair-types.js";
 import { packageRoot } from "./config.js";
@@ -47,10 +40,8 @@ import { KERNEL_TASK_WRITER } from "./task-writer.js";
 import type { derive } from "./derive.js";
 import { deriveForRuntime } from "./runtime-derive.js";
 import type {
-  ArtifactStore,
   KernelRuntime,
   OpenDevCicdConcern,
-  State,
   TaskFile,
   TaskStatus,
 } from "./types.js";
@@ -357,7 +348,22 @@ async function openRepair(
   const index = await readRepairIndex(runtime.store);
   const seeded = await seedRepairIndex(runtime, index, tasks, records, state);
   const tasksBySlug = new Map(tasks.map((task) => [task.slug, task]));
-  const existing = findRepairEntry(index, tasksBySlug, keys, state);
+  let existing = findRepairEntry(index, tasksBySlug, keys, state);
+  let retired = false;
+  while (
+    existing &&
+    state.tasks[existing.repairSlug]?.status === "merged" &&
+    (await mergedRepairInAllTrees(runtime, state, records, existing.repairSlug))
+  ) {
+    const retiredSlug = existing.repairSlug;
+    const retiredIndex = index.repairs.findIndex(
+      (entry) => entry.repairSlug === retiredSlug,
+    );
+    if (retiredIndex >= 0) index.repairs.splice(retiredIndex, 1);
+    await clearAllSkipsOf(runtime.store, retiredSlug);
+    retired = true;
+    existing = findRepairEntry(index, tasksBySlug, keys, state);
+  }
   let slug: string;
   let changed: boolean;
   if (existing && !FAILED.has(state.tasks[existing.repairSlug]?.status)) {
@@ -383,7 +389,8 @@ async function openRepair(
     await writeRepairTask(runtime, request, slug, tests, source, keys);
     changed = updateRepairEntry(index, slug, keys, source);
   }
-  if (changed || seeded) await writeRepairIndex(runtime.store, index);
+  if (changed || seeded || retired)
+    await writeRepairIndex(runtime.store, index);
   return slug;
 }
 
@@ -443,58 +450,9 @@ export async function skipAndOpenRepair(
   });
 }
 
-/** Empties the skip entries of every repair task that has merged. */
-export async function settleCicdSkips(
-  runtime: KernelRuntime,
-  state: ReturnType<typeof derive>,
-): Promise<void> {
-  const goalDir = runtime.store.goalDir;
-  for (const slug of new Set(readSkips(goalDir).map((e) => e.repairSlug))) {
-    if (state.tasks[slug]?.status === "merged") {
-      await clearSkipsOf(runtime.store, slug);
-    }
-  }
-}
-
-/**
- * Skip entries whose owning repair closed without merging. They stay in force;
- * the cicd-escalation writer hands them to CICD_ARCHITECT_OWNER.
- */
-export function orphanedCicdSkips(
-  goalDir: string,
-  state: Pick<State, "tasks">,
-): CicdSkipEntry[] {
-  return readSkips(goalDir).filter((entry) =>
-    FAILED.has(state.tasks[entry.repairSlug]?.status),
-  );
-}
-
-/**
- * Skip entries the cicd-escalation writer lists for CICD_ARCHITECT_OWNER:
- * orphaned repairs plus the plan-owned entries it handed over.
- */
-export function cicdSkipsForArchitect(
-  goalDir: string,
-  state: Pick<State, "tasks">,
-): CicdSkipEntry[] {
-  return readSkips(goalDir).filter(
-    (entry) =>
-      entry.repairSlug === CICD_ARCHITECT_OWNER ||
-      FAILED.has(state.tasks[entry.repairSlug]?.status),
-  );
-}
-
-/**
- * Hands orphaned entries to the architect plan work, keeping tests and cause.
- * Returns the handed entries; empty when nothing was orphaned.
- */
-export async function handOrphanedSkipsToArchitect(
-  store: ArtifactStore,
-  state: Pick<State, "tasks">,
-): Promise<CicdSkipEntry[]> {
-  return transferSkipsOwner(
-    store,
-    (entry) => FAILED.has(state.tasks[entry.repairSlug]?.status),
-    CICD_ARCHITECT_OWNER,
-  );
-}
+export {
+  cicdSkipsForArchitect,
+  handOrphanedSkipsToArchitect,
+  orphanedCicdSkips,
+  settleCicdSkips,
+} from "./cicd-repair-settle.js";
