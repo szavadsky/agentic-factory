@@ -1,0 +1,1 @@
+Added the `complex` task type and flow, configured implementer escalation after 2 launches on `implement-review`, `poc`, and `noqa`, widened the `analysis` task type description to implementation review (code, tests, debloating, design, usability), and downgraded missing step escalation aliases in pre-flight and `factory validate` from blocking refusals to warnings with fallback.

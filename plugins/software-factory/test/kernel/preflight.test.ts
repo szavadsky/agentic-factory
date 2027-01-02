@@ -420,15 +420,14 @@ function registerPreFlightPart8(): void {
         afterLaunches: 2,
         alias: "reviewer-strong",
       };
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual({
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.reviewer-strong",
         message:
           'required by flow "implement-review" step "review" escalation but missing',
-        scope: "blocking",
+        scope: "warning",
       });
-      expect(err.report).toContain("aliases.reviewer-strong");
     } finally {
       f.repo.cleanup();
     }

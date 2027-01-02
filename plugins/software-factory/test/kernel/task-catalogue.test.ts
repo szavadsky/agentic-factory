@@ -7,12 +7,8 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { loadConfigs } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type { State } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
@@ -31,6 +27,7 @@ import {
   deliversOutside,
   outsideFile,
   pmWrites,
+  typedStateOf,
   typedTask,
 } from "./task-catalogue-helpers.js";
 import { outcome } from "./test-env.js";
@@ -71,23 +68,6 @@ function typedDependent(
     `Done when: ${done}`,
     "",
   ].join("\n");
-}
-
-/** Goal state derived with the repo's configured task types, so typed files parse. */
-async function typedStateOf(goal: E2EGoal): Promise<State> {
-  const configs = loadConfigs(goal.repo.dir);
-  const store = createFolderStore(
-    goal.goalDir,
-    undefined,
-    configs.process.taskTypes,
-    undefined,
-    goal.recordsDir,
-  );
-  return derive(
-    await store.listTasks(),
-    await store.listRecords(),
-    configs.process.flows,
-  );
 }
 
 async function runFactFinder(goal: E2EGoal, file: string): Promise<void> {

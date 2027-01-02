@@ -33,7 +33,7 @@ describe("alias completeness over merged configs", () => {
     }
   });
 
-  it("refuses missing alternate, escalation and follow-up aliases in active flows", async () => {
+  it("refuses missing alternate and follow-up aliases while warning on missing escalation", async () => {
     const processYaml = [
       "flows:",
       "  implement-review:",
@@ -62,18 +62,30 @@ describe("alias completeness over merged configs", () => {
           scope: "blocking",
         }),
       );
-      expect(finding("aliases.escalation-alias")).toEqual(
-        expect.objectContaining({
-          message:
-            'required by flow "implement-review" step "review" escalation but missing',
-          scope: "blocking",
-        }),
-      );
+      expect(finding("aliases.escalation-alias")).toBeUndefined();
       expect(finding("aliases.followup-alias")).toEqual(
         expect.objectContaining({
           message:
             'required by flow "implement-review" step "implement" follow-up but missing',
           scope: "blocking",
+        }),
+      );
+      // With the required aliases supplied, a missing escalation alias only warns.
+      f.configs.run.aliases["implementer-alt"] = {
+        harness: "fake",
+        model: "alt",
+      };
+      f.configs.run.aliases["followup-alias"] = {
+        harness: "fake",
+        model: "follow",
+      };
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          key: "aliases.escalation-alias",
+          message:
+            'required by flow "implement-review" step "review" escalation but missing',
+          scope: "warning",
         }),
       );
     } finally {

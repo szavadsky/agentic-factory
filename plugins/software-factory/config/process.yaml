@@ -53,6 +53,7 @@ flows:
         alias: implementer
         schema: implement
         alternates: [implementer-b]
+        escalation: { afterLaunches: 2, alias: escalation }
         unfinishedPrompt: unfinished-turn
         # A step may name its own tier bounds (responseMs/noProgressMs/abortMs);
         # per-alias bounds in run.yaml and limits.timeouts override them per tier.
@@ -100,6 +101,33 @@ flows:
       #   alias: reviewer
       #   adjudicate: all
       #   iterateAuthor: true
+  # Complex work runs its implementation step on the stronger `escalation`
+  # alias from the first turn; a run config without it warns and falls back
+  # to `implementer`.
+  complex:
+    steps:
+      - id: implement
+        prompt: implementer
+        role: implementer
+        alias: implementer
+        schema: implement
+        alternates: [implementer-b]
+        escalation: { afterLaunches: 0, alias: escalation }
+        unfinishedPrompt: unfinished-turn
+      - id: qa
+        prompt: qa
+        role: tester
+        alias: qa
+        qa: true
+        changes: { max: 2, to: implement }
+        deliverable: verdict
+      - id: review
+        prompt: reviewer
+        role: reviewer
+        alias: reviewer
+        review: true
+        changes: { max: 2, to: implement }
+        deliverable: verdict
   just-implement:
     steps:
       - id: implement
@@ -138,8 +166,10 @@ flows:
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
-  # An analysis is a researcher turn then a review. It may finish with only its
-  # report, and then never merges; if it committed, it merges like development.
+  # An analysis is a researcher turn then a review: checks the implementation
+  # (code, tests, debloating, design, usability) or compares options. It may
+  # finish with only its report, and then never merges; if it committed, it
+  # merges like development.
   analysis:
     steps:
       - id: implement
@@ -166,6 +196,7 @@ flows:
         alias: implementer
         schema: implement
         alternates: [implementer-b]
+        escalation: { afterLaunches: 2, alias: escalation }
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
@@ -215,6 +246,7 @@ flows:
         alias: implementer
         schema: implement
         alternates: [implementer-b]
+        escalation: { afterLaunches: 2, alias: escalation }
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
@@ -387,6 +419,12 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: normal production or test changes
+  complex:
+    flow: complex
+    group: delivery
+    kind: development
+    schema: outcome
+    useWhen: complex debugging or a non-trivial API definition, not large scope (split large scope instead)
   spike:
     flow: spike
     group: knowledge
@@ -413,7 +451,7 @@ taskTypes:
     kind: development
     schema: outcome
     nogit: true
-    useWhen: compare designs or review an integrated result, optionally fixing issues
+    useWhen: review the implementation (code, tests, debloating, design, usability) or compare implementation options, optionally fixing issues
   computer-use:
     flow: computer-use
     group: delivery
