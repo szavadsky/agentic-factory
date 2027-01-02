@@ -1,0 +1,1 @@
+- Worktree add, prune and list now serialize across processes sharing a repository.

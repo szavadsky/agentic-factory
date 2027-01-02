@@ -1,12 +1,25 @@
 import { describe, expect, it } from "bun:test";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../../src/core/git/exec.js";
-import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { makeTmp } from "../helpers/tmp.js";
-import { waitForCondition } from "../helpers/process.js";
-import { realGitPath } from "../helpers/real-git.js";
+import { pathToFileURL } from "node:url";
 import { removeFileSync } from "../../src/core/fs-retry.js";
+import { git } from "../../src/core/git/exec.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { waitDead, waitForCondition } from "../helpers/process.js";
+import { realGitPath } from "../helpers/real-git.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
+
+const EXEC_SOURCE = path.join(
+  import.meta.dir,
+  "..",
+  "..",
+  "src",
+  "core",
+  "git",
+  "exec.ts",
+);
 
 describe("GIT_OPTIONAL_LOCKS=0", () => {
   it("allows concurrent status and reset --hard without lock error", async () => {
@@ -87,22 +100,24 @@ async function appearsWithin(
   return fs.existsSync(target);
 }
 
-describe("worktree admin commands", () => {
-  it.skipIf(process.platform === "win32")(
-    "does not run an in-process prune beside an in-flight worktree add",
-    async () => {
-      const repo = createTmpRepo();
-      await git(repo.dir, ["rev-parse", "HEAD"]);
+interface WorktreeShim {
+  dir: string;
+  started: string;
+  release: string;
+  shimPid: string;
+  marker(subcommand: string): string;
+}
 
-      const shimDir = makeTmp("git-shim-");
-      const shimPath = path.join(shimDir, "git");
-      const started = path.join(shimDir, "started");
-      const release = path.join(shimDir, "release");
-      const pruned = path.join(shimDir, "pruned");
-      const realGit = realGitPath();
-      fs.writeFileSync(
-        shimPath,
-        `#!/bin/sh
+/** A git shim that holds `worktree add` until released and marks other admin commands. */
+function installWorktreeShim(): WorktreeShim {
+  const dir = makeTmp("git-shim-");
+  const shimPath = path.join(dir, "git");
+  const started = path.join(dir, "started");
+  const release = path.join(dir, "release");
+  const realGit = realGitPath();
+  fs.writeFileSync(
+    shimPath,
+    `#!/bin/sh
 prev=""
 sub=""
 for arg in "$@"; do
@@ -112,6 +127,7 @@ for arg in "$@"; do
   prev="$arg"
 done
 if [ "$sub" = "add" ]; then
+  echo $$ > "${dir}/shim.pid"
   touch "${started}"
   i=0
   while [ ! -f "${release}" ] && [ "$i" -lt 500 ]; do
@@ -119,38 +135,202 @@ if [ "$sub" = "add" ]; then
     i=$((i + 1))
   done
 fi
-if [ "$sub" = "prune" ]; then
-  touch "${pruned}"
+if [ -n "$sub" ] && [ "$sub" != "add" ]; then
+  touch "${dir}/$sub"
 fi
 exec "${realGit}" "$@"
 `,
-      );
-      fs.chmodSync(shimPath, 0o755);
+  );
+  fs.chmodSync(shimPath, 0o755);
+  return {
+    dir,
+    started,
+    release,
+    shimPid: path.join(dir, "shim.pid"),
+    marker: (subcommand: string) => path.join(dir, subcommand),
+  };
+}
 
-      const originalPath = process.env.PATH;
-      process.env.PATH = `${shimDir}${path.delimiter}${originalPath ?? ""}`;
+async function withGitShim<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const originalPath = process.env.PATH;
+  process.env.PATH = `${dir}${path.delimiter}${originalPath ?? ""}`;
+  try {
+    return await fn();
+  } finally {
+    if (originalPath === undefined) {
+      delete process.env.PATH;
+    } else {
+      process.env.PATH = originalPath;
+    }
+  }
+}
+
+/** Writes a child-process script that runs one `worktree add` through the engine. */
+function writeChildAddScript(dir: string, cwd: string, tree: string): string {
+  const script = path.join(dir, "child.ts");
+  fs.writeFileSync(
+    script,
+    `import { git } from ${JSON.stringify(pathToFileURL(EXEC_SOURCE).href)};
+const res = await git(${JSON.stringify(cwd)}, ["worktree", "add", "--detach", ${JSON.stringify(tree)}]);
+process.exit(res.code);
+`,
+  );
+  return script;
+}
+
+describe("worktree admin commands", () => {
+  it.skipIf(process.platform === "win32")(
+    "does not run an in-process prune beside an in-flight worktree add",
+    async () => {
+      const repo = createTmpRepo();
+      await git(repo.dir, ["rev-parse", "HEAD"]);
+      const shim = installWorktreeShim();
       let addPromise: ReturnType<typeof git> | undefined;
       let prunePromise: ReturnType<typeof git> | undefined;
       try {
-        const tree = path.join(makeTmp("prune-race-"), "tree");
-        addPromise = git(repo.dir, ["worktree", "add", "--detach", tree]);
-        await waitForCondition(
-          () => fs.existsSync(started),
-          "worktree add shim to start",
-        );
-        prunePromise = git(repo.dir, ["worktree", "prune"]);
-        expect(await appearsWithin(pruned, 500)).toBe(false);
-        fs.writeFileSync(release, "");
-        await Promise.all([addPromise, prunePromise]);
-        expect(fs.existsSync(path.join(tree, ".git"))).toBe(true);
+        await withGitShim(shim.dir, async () => {
+          const tree = path.join(makeTmp("prune-race-"), "tree");
+          addPromise = git(repo.dir, ["worktree", "add", "--detach", tree]);
+          await waitForCondition(
+            () => fs.existsSync(shim.started),
+            "worktree add shim to start",
+          );
+          prunePromise = git(repo.dir, ["worktree", "prune"]);
+          expect(await appearsWithin(shim.marker("prune"), 500)).toBe(false);
+          fs.writeFileSync(shim.release, "");
+          await Promise.all([addPromise, prunePromise]);
+          expect(fs.existsSync(path.join(tree, ".git"))).toBe(true);
+        });
       } finally {
-        fs.writeFileSync(release, "");
+        fs.writeFileSync(shim.release, "");
         await Promise.allSettled([addPromise, prunePromise]);
-        if (originalPath === undefined) {
-          delete process.env.PATH;
-        } else {
-          process.env.PATH = originalPath;
-        }
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "serializes worktree admin commands from a linked worktree and subdir",
+    async () => {
+      const repo = createTmpRepo();
+      const linked = repo.createWorktree("linked");
+      const subdir = path.join(repo.dir, "sub");
+      fs.mkdirSync(subdir);
+      const shim = installWorktreeShim();
+      let addPromise: ReturnType<typeof git> | undefined;
+      let prunePromise: ReturnType<typeof git> | undefined;
+      try {
+        await withGitShim(shim.dir, async () => {
+          const tree = path.join(makeTmp("cwd-race-"), "tree");
+          addPromise = git(linked, ["worktree", "add", "--detach", tree]);
+          await waitForCondition(
+            () => fs.existsSync(shim.started),
+            "linked-worktree add shim to start",
+          );
+          prunePromise = git(subdir, ["worktree", "prune"]);
+          expect(await appearsWithin(shim.marker("prune"), 500)).toBe(false);
+          fs.writeFileSync(shim.release, "");
+          await Promise.all([addPromise, prunePromise]);
+          expect(fs.existsSync(path.join(tree, ".git"))).toBe(true);
+        });
+      } finally {
+        fs.writeFileSync(shim.release, "");
+        await Promise.allSettled([addPromise, prunePromise]);
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "serializes worktree admin commands across processes sharing a repo",
+    async () => {
+      const repo = createTmpRepo();
+      const linked = repo.createWorktree("linked");
+      const subdir = path.join(repo.dir, "sub");
+      fs.mkdirSync(subdir);
+      const shim = installWorktreeShim();
+      const tree = path.join(makeTmp("process-race-"), "tree");
+      let child: ReturnType<typeof spawn> | undefined;
+      let childExited: Promise<number | null> | undefined;
+      let listPromise: ReturnType<typeof git> | undefined;
+      let prunePromise: ReturnType<typeof git> | undefined;
+      try {
+        await withGitShim(shim.dir, async () => {
+          const script = writeChildAddScript(shim.dir, subdir, tree);
+          const spawned = spawn(process.execPath, [script], {
+            cwd: repo.dir,
+            stdio: ["ignore", "ignore", "pipe"],
+          });
+          child = spawned;
+          let childStderr = "";
+          spawned.stderr?.on("data", (chunk: Buffer) => {
+            childStderr += chunk.toString();
+          });
+          childExited = new Promise((resolve) => {
+            spawned.on("close", (code) => resolve(code));
+          });
+          await waitForCondition(
+            () => fs.existsSync(shim.started),
+            "child worktree add shim to start",
+          );
+          listPromise = git(linked, ["worktree", "list", "--porcelain"]);
+          prunePromise = git(repo.dir, ["worktree", "prune"]);
+          expect(await appearsWithin(shim.marker("list"), 500)).toBe(false);
+          expect(await appearsWithin(shim.marker("prune"), 500)).toBe(false);
+          fs.writeFileSync(shim.release, "");
+          const [listed, , childCode] = await Promise.all([
+            listPromise,
+            prunePromise,
+            childExited,
+          ]);
+          expect(childCode, childStderr).toBe(0);
+          expect(listed.stdout).toContain("tree");
+          expect(fs.existsSync(path.join(tree, ".git"))).toBe(true);
+        });
+      } finally {
+        fs.writeFileSync(shim.release, "");
+        child?.kill("SIGKILL");
+        await Promise.allSettled([childExited, listPromise, prunePromise]);
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "takes over a dead process's worktree admin lock",
+    async () => {
+      const repo = createTmpRepo();
+      const shim = installWorktreeShim();
+      const tree = path.join(makeTmp("stale-lock-"), "tree");
+      let child: ReturnType<typeof spawn> | undefined;
+      let childExited: Promise<number | null> | undefined;
+      let shimPid: number | undefined;
+      try {
+        await withGitShim(shim.dir, async () => {
+          const script = writeChildAddScript(shim.dir, repo.dir, tree);
+          const spawned = spawn(process.execPath, [script], {
+            cwd: repo.dir,
+            stdio: "ignore",
+          });
+          child = spawned;
+          childExited = new Promise((resolve) => {
+            spawned.on("close", (code) => resolve(code));
+          });
+          await waitForCondition(
+            () => fs.existsSync(shim.started),
+            "child worktree add shim to start",
+          );
+          shimPid = Number(fs.readFileSync(shim.shimPid, "utf8").trim());
+          spawned.kill("SIGKILL");
+          await childExited;
+          hostOs().killGroup(shimPid, "SIGKILL");
+          await waitDead([shimPid]);
+          fs.writeFileSync(shim.release, "");
+          await git(repo.dir, ["worktree", "prune"]);
+          expect(fs.existsSync(path.join(tree, ".git"))).toBe(false);
+        });
+      } finally {
+        fs.writeFileSync(shim.release, "");
+        child?.kill("SIGKILL");
+        if (shimPid !== undefined) hostOs().killGroup(shimPid, "SIGKILL");
+        await Promise.allSettled([childExited]);
       }
     },
   );
