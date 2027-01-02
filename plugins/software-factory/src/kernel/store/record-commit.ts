@@ -109,6 +109,25 @@ async function chmodRecordFile(file: string, mode: number): Promise<boolean> {
   }
 }
 
+/** Recursively chmod every file under `dir`. Returns whether any mode changed. */
+async function chmodTree(dir: string, mode: number): Promise<boolean> {
+  let entries: fs.Dirent[] = [];
+  try {
+    entries = await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if (isENOENT(err)) return false;
+    throw err;
+  }
+  let changed = false;
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory())
+      changed = (await chmodTree(fullPath, mode)) || changed;
+    else changed = (await chmodRecordFile(fullPath, mode)) || changed;
+  }
+  return changed;
+}
+
 /** Every file under `outcome/` plus the record's own files and any declared outcome path. Returns whether any mode changed. */
 async function chmodRecord(
   dir: string,
@@ -119,15 +138,7 @@ async function chmodRecord(
   for (const name of RECORD_FILES)
     changed = (await chmodRecordFile(path.join(dir, name), mode)) || changed;
   const outcomeDir = path.join(dir, "outcome");
-  let entries: string[] = [];
-  try {
-    entries = await fs.promises.readdir(outcomeDir);
-  } catch (err) {
-    if (!isENOENT(err)) throw err;
-  }
-  for (const entry of entries)
-    changed =
-      (await chmodRecordFile(path.join(outcomeDir, entry), mode)) || changed;
+  changed = (await chmodTree(outcomeDir, mode)) || changed;
   if (declared) changed = (await chmodRecordFile(declared, mode)) || changed;
   return changed;
 }

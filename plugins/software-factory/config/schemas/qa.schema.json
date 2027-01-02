@@ -227,7 +227,7 @@
             "accept",
             "changes"
           ],
-          "description": "`accept` — done-when met and the work tested well enough to review (residual risk as a concern); `changes` — send the work back with a finding, which the author answers by position (for missing coverage or a failed done-when, not taste); `changes` is not available on the last acceptance call"
+          "description": "`accept` — done-when met and the work tested well enough to review (residual risk as a concern); `changes` — send the work back with a finding, which the author answers by position (wrong or missing product behaviour; tests you fix yourself); `changes` is not available on the last acceptance call"
         },
         "findings": {
           "default": [],
@@ -236,7 +236,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "every blocking gap — file and line, why it fails, what would satisfy it, in the author's reply order; a gap outside the task's scope is a concern, not a finding"
+          "description": "every product defect that keeps the task from its goal — the failing test or the steps that show it, where it is, what would satisfy it, in the author's reply order; a gap outside the task's scope is a concern, not a finding"
         }
       },
       "required": [

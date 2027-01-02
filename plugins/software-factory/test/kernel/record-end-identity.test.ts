@@ -244,7 +244,7 @@ describe("record identity boundaries", () => {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord({
       iteration: 2,
-      step: "plancheck",
+      step: "techlead",
       round: 1,
       actor: "agent",
     });
@@ -264,7 +264,7 @@ describe("record identity boundaries", () => {
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(String(warnSpy.mock.calls[0]?.[0] ?? "")).toContain(turn.dir);
       expect(record!.seq).toBe(turn.meta.seq);
-      expect(record!.step).toBe("plancheck");
+      expect(record!.step).toBe("techlead");
       expect(record!.actor).toBe("agent");
       expect(record!.startedAt).toBe(turn.meta.startedAt);
       expect(record!.slug).toBeUndefined();

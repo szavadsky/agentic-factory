@@ -21,7 +21,7 @@ import {
   reviewOutput,
 } from "../src/kernel/output-kind.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
-import { validatePlanCheck } from "../src/kernel/plan-check.js";
+import { validatePlanCheck } from "../src/kernel/tech-lead.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { renderSkeleton } from "../src/kernel/prompt-schema.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
@@ -63,12 +63,14 @@ type ExampleOutput = OutcomeExpectation | OutputKind;
 /** A role prompt and the output kind or legacy expectation its step enforces. */
 const ROLE_OUTPUTS: [string, ExampleOutput][] = [
   ["architect", "architect"],
+  ["architect-brief", "architect"],
   ["subarchitect", "architect"],
   ["implementer", implementOutput],
   ["reviewer", reviewOutput],
   ["qa", qaOutput],
   ["pm", "any"],
-  ["plan-checker", "any"],
+  ["tech-lead", "any"],
+  ["tech-lead-review", "any"],
   ["review-architect", "any"],
   ["architect-review-return", "any"],
   ["front", "any"],
@@ -190,7 +192,7 @@ const NARROWING: [
     ["intentStatus", "verdict"],
   ],
   ["qa", qaOutput, ["qa"], ["decision", "replies"]],
-  // The plan check itself belongs to the checker, not the PM's routing turn.
+  // The plan check itself belongs to the tech lead, not the PM's routing turn.
   [
     "pm",
     "any",
@@ -203,7 +205,8 @@ const NARROWING: [
     ],
     ["planCheck", "verdict", "forward"],
   ],
-  ["plan-checker", "any", ["planCheck"], []],
+  ["tech-lead", "any", ["planCheck"], []],
+  ["tech-lead-review", "any", ["executionReview"], ["planCheck"]],
   ["review-architect", "any", ["planReview"], ["verdict"]],
   ["architect-review-return", "any", ["planReviewMarks"], []],
   [
@@ -281,9 +284,9 @@ function promptsOutcomeExamplesNested() {
 }
 
 function promptsPlanCheckExampleNoConcerns() {
-  it("the plan-checker example names no concern, so it passes a goal with no open concerns", () => {
+  it("the tech-lead example names no concern, so it passes a goal with no open concerns", () => {
     const outcome = outcomeSchema.parse(
-      outcomeExamples("plan-checker", "any").primary,
+      outcomeExamples("tech-lead", "any").primary,
     );
     expect(outcome.planCheck).toBeDefined();
     const plans = (outcome.planCheck?.followUps ?? []).map(
@@ -392,6 +395,8 @@ function promptsSchemaSkeletonsPart6() {
       "advisory: true",
       "fixes: [c-0123456789]",
       "simpleUpscope: true",
+      "onHold: which store?",
+      "deferred: the goal stands without it",
       "---",
       "",
       "Why: rotate without a re-login.",
@@ -438,7 +443,7 @@ const CASES: [prompt: string, output: ExampleOutput, extra: string[]][] = [
   ["reviewer", reviewOutput, ["changeSummary"]],
   ["architect", "architect", []],
   ["pm", "any", []],
-  ["plan-checker", "any", []],
+  ["tech-lead", "any", []],
   ["review-architect", "any", []],
   ["qa", qaOutput, []],
   ["pack-preparer", "any", []],

@@ -17,7 +17,7 @@ import { resolveConcernRef } from "./concern-identities.js";
 import { decisionText } from "./concern-state.js";
 import { epicByTask, visibleToPackAudience } from "./context-pack/debt.js";
 import type { ConcernAudience } from "./context-pack/types.js";
-import { PLAN_CHECK_STEP } from "./steps.js";
+import { TECH_LEAD_STEP } from "./steps.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {
   ConcernDecisionSummary,
@@ -140,7 +140,7 @@ function recordStepDecider(
   rec: StepRecord,
   disposition: ConcernDisposition,
 ): string {
-  if (rec.step === PLAN_CHECK_STEP) return "plan checker";
+  if (rec.step === TECH_LEAD_STEP) return "tech lead";
   if (rec.step === TESTER_STEP) return "tester green";
   if (rec.step === "merge" || rec.step === "finish") {
     const action = rec.step === "merge" ? "merged" : "finished";
@@ -164,10 +164,10 @@ function deciderFor(
     return `follow-up task ${disposition.slug}`;
   if (disposition.kind === "duplicate")
     return `duplicate of ${disposition.of ?? "another concern"}`;
-  if (disposition.kind === "plan-checker") return "plan checker";
+  if (disposition.kind === "tech-lead") return "tech lead";
   const rec = ctx.bySeq.get(disposition.seq);
   if (disposition.kind === "architect") {
-    if (rec?.step === PLAN_CHECK_STEP) return "plan checker";
+    if (rec?.step === TECH_LEAD_STEP) return "tech lead";
     if (ctx.bareHolds.has(concern.id)) return "PM";
     return rec ? recordLabel(rec) : "architect";
   }

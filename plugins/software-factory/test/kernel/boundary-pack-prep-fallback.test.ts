@@ -46,7 +46,7 @@ const TEST_ALIASES = {
   reviewer: { harness: "fake", model: "fake-review" },
   qa: { harness: "fake", model: "fake-qa" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": {
@@ -358,7 +358,7 @@ function sectionPackInput(): ContextPackInput {
     planCheck: {
       iteration: 1,
       verdict: "architect",
-      record: "records/00001-i1-plancheck-r1",
+      record: "records/00001-i1-techlead-r1",
       evidence: [
         { item: "alpha", status: "missing", evidence: "no task file" },
       ],

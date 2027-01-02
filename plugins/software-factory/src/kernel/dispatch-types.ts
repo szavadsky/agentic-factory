@@ -2,7 +2,7 @@
 
 import type { AgentGate } from "./flow-types.js";
 import type { Hold, Steer } from "./mailbox.js";
-import type { PlanCheckResult } from "./plan-check-types.js";
+import type { PlanCheckResult } from "./tech-lead-types.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type {
@@ -47,7 +47,7 @@ export interface DispatchResult {
   turns: number;
   /** Started task turns in this iteration. */
   taskTurnsStarted: number;
-  /** The latest plancheck result of the pass, if any. */
+  /** The latest techlead result of the pass, if any. */
   planCheck?: PlanCheckResult;
   allReadyHeld: boolean;
 }
@@ -119,7 +119,7 @@ export interface ActiveHolds {
   goal?: string;
   /** Concern ids whose goal hold gates the development lane; never a steer drain. */
   gates: ReadonlySet<string>;
-  /** PM concern follow-up slugs still waiting for plan-checker review or `not run`. */
+  /** PM concern follow-up slugs still waiting for tech-lead review or `not run`. */
   followUps?: ReadonlySet<string>;
 }
 
@@ -152,8 +152,10 @@ export interface DispatchState {
   concernWindow?: { ids: ReadonlySet<string>; since: number };
   /** The one boundary PM turn (concern or steer) tracked in the background; never two at once. */
   pmTurn?: PmTurnHandle;
-  /** The one background plan-checker turn judging waiting PM follow-up tasks. */
-  followUpCheck?: FollowUpCheckHandle;
+  /** The one background tech-lead execution review turn. */
+  executionReview?: ExecutionReviewHandle;
+  /** Why an execution review is due in this pass; absent while none is. */
+  reviewDue?: string;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
@@ -204,11 +206,11 @@ export interface PmTurnHandle {
   settled: boolean;
 }
 
-/** One tracked background plan-checker turn judging waiting PM follow-ups. */
-export interface FollowUpCheckHandle {
-  /** Waiting follow-up slugs this turn was asked to judge. */
+/** One tracked background tech-lead execution review turn. */
+export interface ExecutionReviewHandle {
+  /** Waiting follow-up slugs this review names and releases. */
   slugs: readonly string[];
-  /** Settles once the checker record is sealed (or captured an owner-only fault). */
+  /** Settles once the tech lead record is sealed (or captured an owner-only fault). */
   done: Promise<void>;
   /** Owner-only fault or unexpected error to surface once settled. */
   error?: string;

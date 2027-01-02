@@ -22,7 +22,7 @@ import {
   silenceWarn,
 } from "./resume-helpers.js";
 import {
-  checkerTurn,
+  techLeadTurn,
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
@@ -126,10 +126,10 @@ function damage(taskDir: string, slug: string): void {
   );
 }
 
-/** The goal-done tail: the checker hands over and the architect closes. */
+/** The goal-done tail: the tech lead hands over and the architect closes. */
 function queueDone(harness: FakeHarness): void {
-  harness.script(checkerTurn("architect"), {
-    when: (req) => fakeTurnIdentity(req).step === "plancheck",
+  harness.script(techLeadTurn("architect"), {
+    when: (req) => fakeTurnIdentity(req).step === "techlead",
   });
   harness.script(
     (req, ctx) => {
@@ -385,8 +385,8 @@ describe("resume repair budget", () => {
       },
       { when: (req) => fakeTurnIdentity(req).step === "architect" },
     );
-    harness.script(checkerTurn("architect"), {
-      when: (req) => fakeTurnIdentity(req).step === "plancheck",
+    harness.script(techLeadTurn("architect"), {
+      when: (req) => fakeTurnIdentity(req).step === "techlead",
     });
 
     await run(repo.dir, harness, 2);

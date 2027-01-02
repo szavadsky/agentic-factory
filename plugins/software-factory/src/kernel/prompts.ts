@@ -253,6 +253,10 @@ export function promptLibraryForLayers(
     // A task without a milestone or with a limit-free milestone renders no limits;
     // buildVars supplies the milestone's limits line per task.
     milestone_limits: "",
+    // A task with no graph facts prepares no fit file; buildVars supplies it per turn.
+    task_fit: "",
+    // No accepted QA report renders no path; promptVars supplies it for review turns.
+    qa_report_path: "",
     // A render that knows no task asks no shape; promptVars supplies it per task.
     delivery_shape: "",
     // No launch mode or no slow gate renders no QA slow-suite overlay.
@@ -264,6 +268,9 @@ export function promptLibraryForLayers(
     outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
     task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
     tiers: tierNamesVar(aliases),
+    queue_dir: "",
+    concern_history_path: "",
+    execution_review: "",
     milestone_fields: milestoneFieldsVar(),
     ...CHECK_HANDOFF_DEFAULTS,
     // A render with no base record must never read as a clean base: the

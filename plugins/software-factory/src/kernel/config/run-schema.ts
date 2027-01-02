@@ -38,6 +38,20 @@ import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 import { freshSessionWhenSchema } from "../session-policy.js";
 
+const scoreSchema = z.number().int().nonnegative().default(0);
+
+/** Threshold and event weights of the tech lead's execution review. */
+const executionReviewConfigSchema = z
+  .object({
+    at: scoreSchema,
+    ended: scoreSchema,
+    parked: scoreSchema,
+    raised: scoreSchema,
+    milestone: scoreSchema,
+    derived: scoreSchema,
+  })
+  .strict();
+
 /** Process layer: package default deep-merged with an optional repo override. */
 const processObjectSchema = z
   .object({
@@ -71,6 +85,8 @@ const processObjectSchema = z
     reminders: z.number().int().nonnegative().default(1),
     /** Task files past which the architect prompt suggests a saga; absent renders no reminder. */
     sagaTaskCount: z.number().int().positive().optional(),
+    /** When the tech lead reviews the execution; absent or `at: 0` never calls him by score. */
+    executionReview: executionReviewConfigSchema.optional(),
     /** Wasted turns of one cause across iterations that call for a spike; defaults to 2. */
     wasteSpikeThreshold: z.number().int().positive().optional(),
     calibration: z.string().optional(),

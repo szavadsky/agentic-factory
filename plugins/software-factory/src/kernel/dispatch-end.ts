@@ -1,6 +1,6 @@
 /**
  * The end of a dispatch wave: the drained stop, the steward, the stall PM,
- * kept-land and the plan checker. Only when every stage declines does the
+ * kept-land and the tech lead. Only when every stage declines does the
  * iteration end at the boundary or as infra; `dispatch-boundary.ts` shapes
  * the boundary result. The infra wait behind the stop lives in
  * `dispatch-infra-wait.ts`.
@@ -11,6 +11,7 @@ import { isOutageFault } from "../harness/fallback.js";
 import { infraCause, makeCause } from "./cause.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { deriveForRuntime } from "./runtime-derive.js";
+import { pendingCall } from "./architect-call.js";
 import {
   drainedResult,
   promoteResult,
@@ -19,7 +20,7 @@ import {
   waveBoundaryResult,
 } from "./dispatch-boundary.js";
 import { stallStageNeeds } from "./dispatch-holds.js";
-import { awaitFollowUpCheck } from "./dispatch-follow-up-check.js";
+import { awaitExecutionReview } from "./dispatch-execution-review.js";
 import {
   freshTurns,
   infraStopResult,
@@ -41,15 +42,15 @@ import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
-import { nextCheckerRound } from "./boundary-checker.js";
+import { nextPlanCheckRound } from "./boundary-tech-lead.js";
 import {
   completedPlanChecksSinceConsult,
   openWork,
   planChecksSinceConsult,
-} from "./plan-check.js";
-import { runPlanCheckRound } from "./plan-check-round.js";
+} from "./tech-lead.js";
+import { runPlanCheckRound } from "./tech-lead-round.js";
 import { runStallPm } from "./pm.js";
-import { PLAN_CHECK_STEP } from "./steps.js";
+import { TECH_LEAD_STEP } from "./steps.js";
 import { runSteward } from "./steward.js";
 import type { State } from "./types.js";
 
@@ -151,8 +152,8 @@ async function runKeptLandStage(
   return "continue";
 }
 
-/** A checker that stopped on infrastructure ends the wave as an infra stop. */
-async function checkerInfraWave(
+/** A tech lead that stopped on infrastructure ends the wave as an infra stop. */
+async function planCheckInfraWave(
   state: DispatchState,
   stop: { cause: string; details?: string },
   label: string,
@@ -166,7 +167,7 @@ async function checkerInfraWave(
   });
 }
 
-/** A task-tier checker verifies the plan; `progress` resumes dispatch in this iteration. */
+/** A task-tier tech lead verifies the plan; `progress` resumes dispatch in this iteration. */
 async function runPlanCheckStage(
   state: DispatchState,
 ): Promise<Wave | undefined> {
@@ -178,6 +179,7 @@ async function runPlanCheckStage(
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
   const snapshot = deriveForRuntime(state.runtime, tasks, records);
+  if (pendingCall(records)) return undefined;
   const checked = planChecksSinceConsult(records);
   if (
     openWork(snapshot).length > 0 &&
@@ -185,7 +187,7 @@ async function runPlanCheckStage(
   ) {
     const round = await runBoundaryTurn(
       state.runtime,
-      { iteration: state.iteration, step: PLAN_CHECK_STEP },
+      { iteration: state.iteration, step: TECH_LEAD_STEP },
       () => {
         const packPath = state.runtime.store.pathOf({
           area: "goal",
@@ -193,10 +195,10 @@ async function runPlanCheckStage(
         });
         return runPlanCheckRound(state.runtime, {
           iteration: state.iteration,
-          round: nextCheckerRound(records),
+          round: nextPlanCheckRound(records),
           state: snapshot,
           origin: "wave-end",
-          // The checker reads the goal's context pack for this iteration.
+          // The tech lead reads the goal's context pack for this iteration.
           // Mid-iteration this names the latest written pack; a boundary that
           // continued dispatch before writing its pack wrote none, so name none.
           packPath: fs.existsSync(packPath) ? packPath : undefined,
@@ -207,8 +209,7 @@ async function runPlanCheckStage(
       state.planCheckFindings.push(...round.findings);
     }
     state.planCheckVerdict = round.turn.verdict;
-    if (round.infra)
-      return checkerInfraWave(state, round.infra, "plan checker");
+    if (round.infra) return planCheckInfraWave(state, round.infra, "tech lead");
     if (round.continued.length > 0) return "continue";
   } else if (openWork(snapshot).length > 0) {
     state.planCheckVerdict =
@@ -281,7 +282,7 @@ function immediateWaveStop(
  * Nothing is running and no candidate started. A task seen at the read
  * snapshot may have settled meanwhile, so that re-derives first. A transient
  * fault's backoff runs here; a drain ends without recovering stages; when not
- * draining, the recovering stages (steward, stall PM, plan checker) get their
+ * draining, the recovering stages (steward, stall PM, tech lead) get their
  * turns.
  */
 export async function waveEnd(
@@ -296,10 +297,9 @@ export async function waveEnd(
   const pm = await awaitPmTurn(state);
   if (pm.error !== undefined) return pollErrorResult(state, pm.error);
   if (pm.waited) return "continue";
-  const followUp = await awaitFollowUpCheck(state);
-  if (followUp.error !== undefined)
-    return pollErrorResult(state, followUp.error);
-  if (followUp.waited) return "continue";
+  const review = await awaitExecutionReview(state);
+  if (review.error !== undefined) return pollErrorResult(state, review.error);
+  if (review.waited) return "continue";
   const stopped = immediateWaveStop(state, turnsUsed);
   if (stopped) return stopped;
   const draining =

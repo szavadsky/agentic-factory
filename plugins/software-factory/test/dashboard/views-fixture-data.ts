@@ -318,8 +318,8 @@ function writeStatusAndMetrics(goalDir: string): void {
     origins: {
       "architect-bullet": 3,
       "pm-follow-up": 1,
-      "checker-new": 0,
-      "checker-rework": 0,
+      "plan-check-new": 0,
+      "plan-check-rework": 0,
       stall: 0,
       steer: 0,
       "pm-derive": 0,

@@ -203,6 +203,7 @@ describe("invocationSchemas narrowing", () => {
       verdict: "approve",
       decision: "done",
       planCheck: { verdict: "progress" },
+      executionReview: { decisions: [], concerns: [], consult: "none" },
       decisions: [{ decision: "do", options: ["a"], rationale: "r" }],
       changeSummary: "changed",
       cicdConcern: { kind: "failing", summary: "red" },

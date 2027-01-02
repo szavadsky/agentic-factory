@@ -8,7 +8,7 @@ import type { Outcome } from "../types.js";
 import { deriveRungFindings } from "./derive-write.js";
 import { pmHistory } from "./history.js";
 import { introducedFindings } from "./reconcile.js";
-import { validatePlanCheckTurn } from "./routes/plan-check-validate.js";
+import { validatePlanCheckTurn } from "./routes/tech-lead-validate.js";
 import { validateStallTurn } from "./routes/stall-validate.js";
 import { validateSteerTurn } from "./routes/steer-validate.js";
 import type {

@@ -282,10 +282,10 @@ export function generateScaleData(
     for (const round of [1, 2]) {
       ordered.push({
         iteration: iter,
-        step: "plancheck",
+        step: "techlead",
         round,
         actor: "agent",
-        alias: "plan-checker",
+        alias: "tech-lead",
         outcome: {
           ...agentOutcome(`iteration ${iter} plan check`),
           planCheck: {

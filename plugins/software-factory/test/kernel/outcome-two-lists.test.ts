@@ -136,11 +136,11 @@ describe("outcome two lists (remarkables and concerns)", () => {
       "ok: true\nendedAt: '2026-01-01T00:01:00.000Z'\n",
     );
 
-    const r2 = path.join(goalDir, "records", "00002-i1-plancheck-r1");
+    const r2 = path.join(goalDir, "records", "00002-i1-techlead-r1");
     fs.mkdirSync(r2, { recursive: true });
     fs.writeFileSync(
       path.join(r2, "started.yaml"),
-      "seq: 2\niteration: 1\nstep: plancheck\nround: 1\nactor: agent\nstartedAt: '2026-01-01T00:02:00.000Z'\n",
+      "seq: 2\niteration: 1\nstep: techlead\nround: 1\nactor: agent\nstartedAt: '2026-01-01T00:02:00.000Z'\n",
     );
     fs.writeFileSync(
       path.join(r2, "outcome.yaml"),

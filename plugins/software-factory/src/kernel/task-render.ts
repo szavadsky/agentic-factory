@@ -1,33 +1,43 @@
 import yaml from "yaml";
 import type { TaskFile } from "./types.js";
 
+/** An optional field a task file states: neither absent, blank nor an empty list. */
+function isStated([, value]: [string, unknown]): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== undefined && value !== "";
+}
+
 /** A task file: frontmatter of the set fields, then the body. */
 export function renderTaskFile(task: TaskFile): string {
-  const front: Record<string, unknown> = {
+  const optional = {
+    relatedIntentSlugs: task.relatedIntentSlugs,
+    epic: task.epic,
+    order: task.order,
+    tier: task.tier,
+    revision: task.revision || undefined,
+    base: task.base,
+    replaces: task.replaces,
+    milestone: task.milestone,
+    concerns: task.concerns,
+    source: task.source,
+    design: task.design,
+    envNotes: task.envNotes,
+    repairTurns: task.repairTurns,
+    turnMinutes: task.turnMinutes,
+    advisory: task.advisory,
+    fixes: task.fixes,
+    simpleUpscope: task.simpleUpscope,
+    onHold: task.onHold,
+    deferred: task.deferred,
+  };
+  const front = {
     slug: task.slug,
     title: task.title,
+    ...(task.type === undefined
+      ? { kind: task.kind, flow: task.flow }
+      : { type: task.type }),
+    deps: task.deps,
+    ...Object.fromEntries(Object.entries(optional).filter(isStated)),
   };
-  if (task.type !== undefined) front.type = task.type;
-  else Object.assign(front, { kind: task.kind, flow: task.flow });
-  front.deps = task.deps;
-  if (task.relatedIntentSlugs.length > 0)
-    front.relatedIntentSlugs = task.relatedIntentSlugs;
-  if (task.epic !== undefined) front.epic = task.epic;
-  if (task.order !== undefined) front.order = task.order;
-  if (task.tier) front.tier = task.tier;
-  if (task.revision > 0) front.revision = task.revision;
-  if (task.base) front.base = task.base;
-  if (task.replaces?.length) front.replaces = task.replaces;
-  if (task.milestone !== undefined) front.milestone = task.milestone;
-  if (task.concerns?.length) front.concerns = task.concerns;
-  if (task.source) front.source = task.source;
-  if (task.design?.length) front.design = task.design;
-  if (task.envNotes?.length) front.envNotes = task.envNotes;
-  if (task.repairTurns !== undefined) front.repairTurns = task.repairTurns;
-  if (task.turnMinutes !== undefined) front.turnMinutes = task.turnMinutes;
-  if (task.advisory !== undefined) front.advisory = task.advisory;
-  if (task.fixes?.length) front.fixes = task.fixes;
-  if (task.simpleUpscope !== undefined)
-    front.simpleUpscope = task.simpleUpscope;
   return `---\n${yaml.stringify(front).trimEnd()}\n---\n\n${task.body.trim()}\n`;
 }

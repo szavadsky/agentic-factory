@@ -47,8 +47,6 @@ export type PmCheck = PmCheckBase &
     | {
         mode: "plan-check";
         followUps: PlanCheckFollowUp[];
-        /** Texts of the concerns the follow-ups cite, as the brief showed them. */
-        concernTexts: ReadonlyMap<string, string>;
         scope?: PmScope;
       }
     | {

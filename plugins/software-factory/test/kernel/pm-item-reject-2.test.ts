@@ -39,25 +39,25 @@ const BROKEN_UNPARSEABLE = [
   "",
 ].join("\n");
 
-describe("PM item decisions after a checker-unavailable rejection", () => {
-  it("re-offers the item and records the checker's decision after the next PM answer", async () => {
+describe("PM item decisions after a tech-lead-unavailable rejection", () => {
+  it("re-offers the item and records the tech lead's decision after the next PM answer", async () => {
     const { root, runtime, fake } = await pmLadderSetup([]);
     try {
-      runtime.configs.run.aliases["plan-checker"] = {
+      runtime.configs.run.aliases["tech-lead"] = {
         harness: "fake",
         model: "fake-check",
       };
       runtime.configs.run.onInfra = "stop";
       let pmCalls = 0;
-      let checkerCalls = 0;
-      const checkerTurn: FakeTurnHandler = (req, ctx) => {
-        checkerCalls += 1;
-        if (checkerCalls === 1) {
+      let techLeadCalls = 0;
+      const techLeadTurn: FakeTurnHandler = (req, ctx) => {
+        techLeadCalls += 1;
+        if (techLeadCalls === 1) {
           return fakeTurnResult(req, {
             stop: {
               kind: "infra",
               cause: "quota",
-              details: "checker offline",
+              details: "tech lead offline",
             },
           });
         }
@@ -80,8 +80,8 @@ describe("PM item decisions after a checker-unavailable rejection", () => {
         );
         return fakeTurnResult(req);
       };
-      fake.script(checkerTurn, { when: whenTurn({ step: "plancheck" }) });
-      fake.script(checkerTurn, { when: whenTurn({ step: "plancheck" }) });
+      fake.script(techLeadTurn, { when: whenTurn({ step: "techlead" }) });
+      fake.script(techLeadTurn, { when: whenTurn({ step: "techlead" }) });
       fake.script(
         (req, ctx) => {
           pmCalls += 1;
@@ -120,14 +120,14 @@ describe("PM item decisions after a checker-unavailable rejection", () => {
         cwd: root,
       });
       expect(first.status).toBe("done");
-      expect(checkerCalls).toBe(1);
+      expect(techLeadCalls).toBe(1);
       expect(
         openRejectedPmItems(await runtime.store.listRecords()).map(
           (item) => item.slug,
         ),
       ).toEqual(["broken"]);
 
-      // Next PM turn is after the checker quota cooldown.
+      // Next PM turn is after the tech lead quota cooldown.
       runtime.exhaustedPools.clear();
 
       const state = derive(
@@ -140,7 +140,7 @@ describe("PM item decisions after a checker-unavailable rejection", () => {
         cwd: root,
       });
       expect(second.status).toBe("architect");
-      expect(checkerCalls).toBe(2);
+      expect(techLeadCalls).toBe(2);
       const records = await runtime.store.listRecords();
       expect(
         records.some(
@@ -181,7 +181,7 @@ function writeFourWithBetaDep(
   pmWriteTaskText(runtime, simpleTask("s4", "s4.txt", { deps: ["beta"] }));
 }
 
-function betaArchitectChecker(evidence: string): FakeTurnHandler {
+function betaArchitectTechLead(evidence: string): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
       outcome({
@@ -225,22 +225,22 @@ describe("PM per-item rejection for a missing required bullet", () => {
 
       const iter2Prompts: string[] = [];
       const iter3Prompts: string[] = [];
-      const checkerPrompts: string[] = [];
+      const techLeadPrompts: string[] = [];
       let phase: "iter1" | "iter2" | "dispatch" | "iter3" = "iter1";
       let iter2Calls = 0;
       let iter3Calls = 0;
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
 
       fake.script(
         (req, ctx) => {
-          checkerCalls += 1;
-          checkerPrompts.push(promptWithFolder(req));
-          return betaArchitectChecker("required beta file not yet written")(
+          techLeadCalls += 1;
+          techLeadPrompts.push(promptWithFolder(req));
+          return betaArchitectTechLead("required beta file not yet written")(
             req,
             ctx,
           );
         },
-        { when: whenTurn({ step: "plancheck" }) },
+        { when: whenTurn({ step: "techlead" }) },
       );
 
       fake.script(
@@ -312,7 +312,7 @@ describe("PM per-item rejection for a missing required bullet", () => {
       const iter2 = await runIterPm(runtime, 2, runtime.paths.goalCheckout);
       expect(iter2.status).toBe("done");
       expect(iter2Calls).toBe(2);
-      expect(checkerCalls).toBe(1);
+      expect(techLeadCalls).toBe(1);
 
       // PM repair prompt returns only beta and its missing-bullet finding.
       expect(iter2Prompts[1]).toContain("beta");
@@ -320,10 +320,10 @@ describe("PM per-item rejection for a missing required bullet", () => {
       expect(iter2Prompts[1]).not.toContain("- s1:");
       expect(iter2Prompts[1]).not.toContain("- s4:");
 
-      // Plan checker sees beta, its finding, and the PM's answer.
-      expect(checkerPrompts[0]).toContain("beta");
-      expect(checkerPrompts[0]).toContain("has no file persisted");
-      expect(checkerPrompts[0]).toContain("beta needs architect detail");
+      // Tech lead sees beta, its finding, and the PM's answer.
+      expect(techLeadPrompts[0]).toContain("beta");
+      expect(techLeadPrompts[0]).toContain("has no file persisted");
+      expect(techLeadPrompts[0]).toContain("beta needs architect detail");
 
       // All four sound task files remain; beta was never written.
       for (const slug of ["s1", "s2", "s3", "s4"]) {
@@ -392,10 +392,10 @@ describe("PM per-item rejection for a missing required bullet", () => {
     }
   });
 
-  it("keeps a missing required bullet open across turns when the plan checker is unavailable and sends it straight to the checker next turn", async () => {
+  it("keeps a missing required bullet open across turns when the tech lead is unavailable and sends it straight to the tech lead next turn", async () => {
     const { root, runtime, fake, planPath } = await pmLadderSetup([]);
     try {
-      runtime.configs.run.aliases["plan-checker"] = {
+      runtime.configs.run.aliases["tech-lead"] = {
         harness: "fake",
         model: "fake-check",
       };
@@ -403,23 +403,23 @@ describe("PM per-item rejection for a missing required bullet", () => {
       fs.writeFileSync(planPath, BASE_PLAN, "utf8");
 
       let pmCalls = 0;
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
       const pmPrompts: string[] = [];
-      const checkerTurn: FakeTurnHandler = (req, ctx) => {
-        checkerCalls += 1;
-        if (checkerCalls === 1) {
+      const techLeadTurn: FakeTurnHandler = (req, ctx) => {
+        techLeadCalls += 1;
+        if (techLeadCalls === 1) {
           return fakeTurnResult(req, {
             stop: {
               kind: "infra",
               cause: "quota",
-              details: "checker offline",
+              details: "tech lead offline",
             },
           });
         }
-        return betaArchitectChecker("still missing task file")(req, ctx);
+        return betaArchitectTechLead("still missing task file")(req, ctx);
       };
-      fake.script(checkerTurn, { when: whenTurn({ step: "plancheck" }) });
-      fake.script(checkerTurn, { when: whenTurn({ step: "plancheck" }) });
+      fake.script(techLeadTurn, { when: whenTurn({ step: "techlead" }) });
+      fake.script(techLeadTurn, { when: whenTurn({ step: "techlead" }) });
       fake.script(
         (req, ctx) => {
           pmCalls += 1;
@@ -453,7 +453,7 @@ describe("PM per-item rejection for a missing required bullet", () => {
       fs.writeFileSync(planPath, PLAN_WITH_MISSING_BETA, "utf8");
       const iter2 = await runIterPm(runtime, 2, root);
       expect(iter2.status).toBe("done");
-      expect(checkerCalls).toBe(1);
+      expect(techLeadCalls).toBe(1);
       expect(
         openRejectedPmItems(await runtime.store.listRecords()).map(
           (item) => item.slug,
@@ -464,9 +464,9 @@ describe("PM per-item rejection for a missing required bullet", () => {
       runtime.exhaustedPools.clear();
       const iter3 = await runIterPm(runtime, 3, root);
       expect(iter3.status).toBe("architect");
-      // One PM call on iteration 3 settles priorOpen directly with the checker.
+      // One PM call on iteration 3 settles priorOpen directly with the tech lead.
       expect(pmCalls).toBe(4);
-      expect(checkerCalls).toBe(2);
+      expect(techLeadCalls).toBe(2);
       expect(pmPrompts[3]).toContain("beta");
       expect(pmPrompts[3]).toContain("has no file persisted");
       expect(readPlanBullets(runtime.store.goalDir, 3).beta).toBeUndefined();

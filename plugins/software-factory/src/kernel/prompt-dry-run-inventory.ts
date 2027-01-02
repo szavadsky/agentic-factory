@@ -6,6 +6,7 @@ import { declarationContext } from "./prompt-contract-render.js";
 import type { PromptContractModel } from "./prompt-contract-types.js";
 import { createEngine, promptContext } from "./prompts-layers.js";
 import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
+import { TECH_LEAD_REVIEW_PROMPT } from "./steps.js";
 
 /** One dry-run render: its marker name, bare prompt name and render target. */
 type RenderEntry = {
@@ -41,6 +42,7 @@ function legacyRenderEntries(
 ): RenderEntry[] {
   const names = new Set<string>([
     FRONT_TYPE_PROMPT,
+    TECH_LEAD_REVIEW_PROMPT,
     ...RAW_PROMPTS,
     ...configuredNames,
   ]);

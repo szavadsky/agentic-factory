@@ -8,7 +8,7 @@ import {
   generalOutcomeSchema,
   OUTCOME_SCHEMAS,
 } from "../../../../plugins/software-factory/src/kernel/outcome-schemas.js";
-import { validatePlanCheck } from "../../../../plugins/software-factory/src/kernel/plan-check-outcome.js";
+import { validatePlanCheck } from "../../../../plugins/software-factory/src/kernel/tech-lead-outcome.js";
 import { validatePlanReviewDelivery } from "../../../../plugins/software-factory/src/kernel/plan-review-interface.js";
 import { qaReportOf } from "../../../../plugins/software-factory/src/kernel/qa.js";
 import type { Outcome } from "../../../../plugins/software-factory/src/kernel/types.js";

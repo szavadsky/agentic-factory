@@ -13,6 +13,7 @@ import { runInSandbox } from "../core/sandbox.js";
 import { errorMessage } from "../core/text.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
+import { applyPendingExecutionReview } from "./execution-review-apply.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
 import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
 import { deriveForRuntime } from "./runtime-derive.js";
@@ -24,6 +25,7 @@ import {
   waitForInfraRetry,
 } from "./launch-bounds.js";
 import { safeSummary } from "./launch-facts.js";
+import { pendingCall, pendingCallCause } from "./architect-call.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { steersWaiting } from "./launch-resume.js";
@@ -119,6 +121,7 @@ async function handleInfraWait(
 async function runIterations(run: GoalRun): Promise<void> {
   while (run.loopIndex < run.runtime.limits.iterations) {
     if (await preIterationStop(run)) return;
+    await applyPendingExecutionReview(run.runtime);
     const before = deriveForRuntime(
       run.runtime,
       await run.store.listTasks(),
@@ -177,18 +180,25 @@ async function launchResult(
   opts: RunGoalOptions,
   run: GoalRun,
 ): Promise<LaunchResult> {
-  const state = deriveForRuntime(
-    run.runtime,
-    await run.store.listTasks(),
-    await run.store.listRecords(),
-  );
+  const tasks = await run.store.listTasks();
+  const records = await run.store.listRecords();
+  const state = deriveForRuntime(run.runtime, tasks, records);
+  const stop = launchStop(run, state);
+  const call =
+    stop === "iteration-limit" && run.stopCause === undefined
+      ? pendingCall(records)
+      : undefined;
   return {
     goal: opts.goal,
     iterations: run.iterations,
     state,
     lastSummary: run.lastSummary,
-    stop: launchStop(run, state),
-    cause: run.stopCause ? formatCause(run.stopCause) : undefined,
+    stop,
+    cause: run.stopCause
+      ? formatCause(run.stopCause)
+      : call
+        ? formatCause(pendingCallCause(call))
+        : undefined,
     interruptedBy: run.signals.interruptedBy,
     recoveredRecords: run.recoveredRecords,
   };

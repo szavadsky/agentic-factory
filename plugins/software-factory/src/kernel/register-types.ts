@@ -34,8 +34,8 @@ type SagaIterationKind = "first" | "middle" | "done";
 /** One iteration's saga pass order, computed from the register before the top turn. */
 export interface SagaPassPlan {
   kind: SagaIterationKind;
-  /** Epics the checker pass visits bottom-to-top before the goal check. */
-  checkerEpics: EpicRow[];
+  /** Epics the plan-check pass visits bottom-to-top before the goal check. */
+  planCheckEpics: EpicRow[];
   /** Epics the bottom-up report pass consults bottom-to-top. */
   reportEpics: EpicRow[];
   /** Whether a top-down direction pass runs after the top turn. */

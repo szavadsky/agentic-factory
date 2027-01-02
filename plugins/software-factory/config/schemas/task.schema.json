@@ -46,7 +46,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "the goal intent's `[[Slug]]`s this task serves, without brackets, copied from the plan bullet's `reqs`; empty `[]` for foundational or exploratory work; never add a slug the bullet does not name — a non-deliverable `[[Slug]]` of the goal intent is rejected"
+      "description": "the goal intent's `[[Slug]]`s this task serves, without brackets, as the plan's `serves` or `reqs` names them, for a foundation those it enables; a non-deliverable `[[Slug]]` is rejected"
     },
     "epic": {
       "type": "string",
@@ -55,12 +55,12 @@
     },
     "order": {
       "type": "number",
-      "description": "explicit plan start sequence; lower numbers start first, before tasks without an order, after repairs, merges and started tasks by depth"
+      "description": "start sequence, a preference and never a prerequisite; lower numbers start first, before tasks without an order, after repairs, merges and started tasks by depth"
     },
     "tier": {
       "type": "string",
       "minLength": 1,
-      "description": "`default`, or a run-config alias; `default` unless the plan names one of the configured tiers"
+      "description": "`default`, or a run-config alias; `default` unless the plan or the tech lead names one of the configured tiers"
     },
     "revision": {
       "type": "integer",
@@ -93,12 +93,12 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open; concerns turn only"
+      "description": "concern keys or debt ids this task comes from or owns; the kernel puts their text into the body; an owned item leaves the architect pack while the task is open"
     },
     "source": {
       "default": "",
       "type": "string",
-      "description": "where the task came from: `front`, a plan heading, a steer, a stall or a plan-check turn; `stall: <iteration>` or `plan-check: <iteration>` for a follow-up file; `concern: <iteration>` for a concern follow-up"
+      "description": "where the task came from: `front`, a plan heading, a steer, `stall: <iteration>`, `plan-check: <iteration>`, `concern: <iteration>` for an upscope, `tech-lead: <iteration>` for a task the tech lead adds"
     },
     "design": {
       "default": [],
@@ -107,7 +107,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel extracts them; a selector resolving to nothing fails validation; never paraphrase the design"
+      "description": "selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel puts their text into the body when the task is new and when a selector or `revision` changes; a selector resolving to nothing fails validation"
     },
     "envNotes": {
       "type": "array",
@@ -142,7 +142,17 @@
     },
     "simpleUpscope": {
       "type": "boolean",
-      "description": "PM mark for a simple first upscope in a chain; skips checker review before dispatch; never set on non-upscope follow-ups or a second upscope"
+      "description": "PM mark for a simple first upscope in a chain; it starts without the tech lead's approval"
+    },
+    "onHold": {
+      "type": "string",
+      "minLength": 1,
+      "description": "the tech lead's question to the architect, or his proposal to defer; the task and what depends on it wait"
+    },
+    "deferred": {
+      "type": "string",
+      "minLength": 1,
+      "description": "why the goal stands without this task for now, as the plan says; it waits and holds nothing else"
     }
   },
   "required": [

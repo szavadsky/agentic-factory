@@ -63,7 +63,7 @@ export const BOUNDARY_STEPS = [
   "front",
   "intent",
   "packprep",
-  "plancheck",
+  "techlead",
   "pm",
   "report",
   "steward",
@@ -99,7 +99,8 @@ interface PromptSpec extends RepairSpec {
 
 /**
  * Why a boundary consult ran: a fresh start, prior concerns, a finished
- * iteration, a steer, or a relaunch after an interrupt.
+ * iteration, a steer, a relaunch after an interrupt, or the tech lead's call
+ * for a brief consult.
  */
 export const ARCHITECT_REASONS = [
   "initial",
@@ -107,6 +108,7 @@ export const ARCHITECT_REASONS = [
   "iteration-done",
   "steer",
   "relaunch",
+  "consult",
 ] as const;
 export type ArchitectReason = (typeof ARCHITECT_REASONS)[number];
 
@@ -172,11 +174,12 @@ export interface ArchitectureConfig {
 
 /**
  * Today's consult as a configured flow: the architect, its plan review and the
- * PM, selected for every reason. A config without `architecture.flows` runs it.
+ * PM, selected for every reason but a brief consult, which needs a flow of its
+ * own. A config without `architecture.flows` runs it.
  */
 export const DEFAULT_ARCHITECTURE_FLOWS: ArchitectureFlow[] = [
   {
-    when: [...ARCHITECT_REASONS],
+    when: ARCHITECT_REASONS.filter((reason) => reason !== "consult"),
     steps: [
       { id: "architect", schema: "architect" },
       { id: "planreview", schema: "plan-review" },
@@ -370,7 +373,7 @@ export interface Limits {
   steerDebounceMs?: number;
   /** Test seam overriding the turn-timeout settle grace in memory; absent uses `TIMEOUT_SETTLE_GRACE_MS`. */
   timeoutSettleGraceMs?: number;
-  /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
+  /** Tech lead re-runs per iteration; exhausted rounds consult the architect. */
   planCheckRounds: number;
   /** PM repair turns of a problematic resume; default 2. */
   resumeRepairTurns?: number;

@@ -1,29 +1,16 @@
 import { resolveTaskConcernKinds } from "../../follow-up-review.js";
 import { concernProvenance } from "../../mailbox.js";
-import { parseTaskFile } from "../../tasks.js";
+import { tryParseTaskFile } from "../../tasks.js";
 import type {
   State,
   StepRecord,
   TaskFile,
   TaskTypeDefinition,
 } from "../../types.js";
-import { foldBriefFindings, foldEditFindings } from "../concern-fold.js";
+import { foldEditFindings } from "../concern-fold.js";
 import { pmRuleFinding } from "../rules.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 import type { RunningSlugs } from "../types.js";
-
-function parsedTask(
-  text: string | undefined,
-  slug: string,
-  taskTypes: Record<string, TaskTypeDefinition> | undefined,
-): TaskFile | undefined {
-  if (text === undefined) return undefined;
-  try {
-    return parseTaskFile(text, slug, taskTypes);
-  } catch {
-    return undefined;
-  }
-}
 
 interface WriteInput {
   iteration: number;
@@ -32,8 +19,6 @@ interface WriteInput {
   tasks: readonly TaskFile[];
   /** Concern keys this turn judges and the debt ids it may own. */
   keys: ReadonlySet<string>;
-  /** The listed concerns' texts, by key; a folded key's brief must carry its text. */
-  texts?: ReadonlyMap<string, string>;
   /** Slugs running right now; a fold into one is rejected even though its snapshot status still reads ready. */
   running?: RunningSlugs;
   /** Folds whose previous text is unknown here; the fold-only check skips them. */
@@ -79,7 +64,7 @@ function filedFindings(
       findings.push(
         pmRuleFinding(
           "concern-filed",
-          `concern follow-up "${task.slug}" sets simpleUpscope: true on a second upscope in one chain; remove simpleUpscope so the plan checker reviews it`,
+          `concern follow-up "${task.slug}" sets simpleUpscope: true on a second upscope in one chain; remove simpleUpscope so the tech lead reviews it`,
         ),
       );
     }
@@ -119,9 +104,8 @@ function foldTargetFinding(
  * follow-up carries `source: concern: <iteration>`, names its milestone and
  * cites the concern it files; a fold lands only in a task that has not
  * started (running counts as started) and only adds its concern keys and
- * brief text, never re-deriving the task; every key a task gains names an
- * open concern or a debt id; a task gaining a concern key carries its text
- * with the validity ask in its brief.
+ * extends its body, never re-deriving the task; every key a task gains names an
+ * open concern or a debt id.
  */
 export function concernWrites(input: WriteInput): ConcernWrites {
   const writes: ConcernWrites = {
@@ -131,7 +115,7 @@ export function concernWrites(input: WriteInput): ConcernWrites {
   };
   for (const task of input.tasks) {
     const original = input.before.get(task.slug);
-    const beforeTask = parsedTask(original, task.slug, input.taskTypes);
+    const beforeTask = tryParseTaskFile(original, task.slug, input.taskTypes);
     const had = beforeTask?.concerns ?? [];
     const gained = (task.concerns ?? []).filter((key) => !had.includes(key));
     if (original === undefined) {
@@ -155,14 +139,6 @@ export function concernWrites(input: WriteInput): ConcernWrites {
         ),
       );
     }
-    writes.findings.push(
-      ...foldBriefFindings(
-        task.slug,
-        task.body,
-        gained,
-        input.texts ?? new Map(),
-      ),
-    );
   }
   return writes;
 }

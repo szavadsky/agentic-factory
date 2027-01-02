@@ -396,7 +396,7 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: aliases.implementer-b: required by flow "implement-review" step "implement" alternates but missing`,
     `${run}: aliases.intent: required by boundary step "intent" but missing`,
     `${run}: aliases.pack-preparer: required by boundary step "packprep" but missing`,
-    `${run}: aliases.plan-checker: required by boundary step "plancheck" but missing`,
+    `${run}: aliases.tech-lead: required by boundary step "techlead" but missing`,
     `${run}: aliases.plan-reviewer: required by architecture reviewer but missing`,
     `${run}: aliases.pm: required by boundary step "front" but missing`,
     `${run}: aliases.qa: required by flow "implement-review" step "qa" but missing`,

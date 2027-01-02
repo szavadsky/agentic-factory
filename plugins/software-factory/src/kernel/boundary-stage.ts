@@ -1,6 +1,6 @@
 /**
  * The boundary's first half: task/state init, the digest, steer partitioning
- * and the scripted pack. The plan-checker pass lives in `boundary-checker.ts`,
+ * and the scripted pack. The tech-lead pass lives in `boundary-tech-lead.ts`,
  * the architect turn in `boundary-architect.ts`, and the saga passes in
  * `boundary-saga.ts`; each phase either mutates the shared context or returns
  * the iteration's result.
@@ -116,8 +116,8 @@ export async function prepareBoundary(
   };
 }
 
-/** After a checker pass the consult reads the records it wrote. */
-export async function refreshAfterChecker(
+/** After a plan-check pass the consult reads the records it wrote. */
+export async function refreshAfterPlanCheck(
   context: ConsultContext,
 ): Promise<void> {
   context.records = await context.runtime.store.listRecords();

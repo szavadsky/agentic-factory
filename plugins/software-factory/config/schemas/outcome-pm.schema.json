@@ -235,7 +235,7 @@
               "continue",
               "leave"
             ],
-            "description": "`continue` carries the checker's kind out now; `leave` keeps the follow-up for the architect"
+            "description": "`continue` carries the tech lead's kind out now; `leave` keeps the follow-up for the architect"
           },
           "reason": {
             "type": "string",
@@ -249,7 +249,7 @@
           "reason"
         ]
       },
-      "description": "plan-check PM turns only: one entry per checker follow-up"
+      "description": "plan-check PM turns only: one entry per follow-up of the tech lead"
     }
   },
   "required": [

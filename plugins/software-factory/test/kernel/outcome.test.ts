@@ -384,7 +384,7 @@ function registerOutcomeDeliveryPart6(): void {
     expect(expectationForStep("pm", flows)).toBe("any");
     expect(expectationForStep("digest", flows)).toBe("any");
     expect(expectationForStep("planreview", flows)).toBe("any");
-    expect(expectationForStep("plancheck", flows)).toBe("any");
+    expect(expectationForStep("techlead", flows)).toBe("any");
     expect(expectationForStep("steward", flows)).toBe("any");
     expect(expectationForStep("front", flows)).toBe("any");
     expect(KERNEL_TURN_STEPS.architect).toBe("architect");

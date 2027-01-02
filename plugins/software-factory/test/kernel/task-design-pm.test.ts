@@ -4,6 +4,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { DESIGN_HEADING } from "../../src/kernel/task-design.js";
+import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import {
   pmSetup,
   pmWriteTaskText,
@@ -82,7 +83,7 @@ describe("PM derive carries selected design text", () => {
     expect(task?.body).toContain(DESIGN_TEXT);
   });
 
-  it("refreshes an untouched open task after a plan edit under an unchanged heading", async () => {
+  it("leaves an untouched open task byte for byte after a plan edit under an unchanged heading, and refreshes it when revision changes", async () => {
     const { root, runtime, fake, planPath } = await pmSetup();
     const plan = (design: string) =>
       `# Plan\n\n## Design\n\n${design}\n\n## Stable\n\nUnchanged text.\n\n## alpha\nCreate alpha.txt.\n\n## beta\nCreate beta.txt.\n`;
@@ -102,12 +103,12 @@ describe("PM derive carries selected design text", () => {
       cwd: root,
     });
     expect(first.status).toBe("done");
+    const alphaBefore = (await runtime.store.tasks.texts()).get("alpha")!;
+    const betaBefore = (await runtime.store.tasks.texts()).get("beta")!;
 
     // The architect revises the design under the unchanged heading; the turn
     // below touches no task file.
     fs.writeFileSync(planPath, plan("The revised design."), "utf8");
-    const betaBefore = (await runtime.store.tasks.texts()).get("beta");
-    expect(betaBefore).toContain("Unchanged text.");
     fake.script((req, ctx) => {
       ctx.writeOutcome(outcome({ summary: "nothing to derive" }));
       return fakeTurnResult(req);
@@ -118,6 +119,23 @@ describe("PM derive carries selected design text", () => {
       cwd: root,
     });
     expect(second.status).toBe("done");
+    const unchanged = await runtime.store.tasks.texts();
+    expect(unchanged.get("alpha")).toBe(alphaBefore);
+    expect(unchanged.get("beta")).toBe(betaBefore);
+
+    // A revision bump refreshes the existing task from the current plan.
+    fake.script((req, ctx) => {
+      const current = readTaskFile(runtime, "alpha");
+      pmWriteTaskText(runtime, renderTaskFile({ ...current, revision: 1 }));
+      ctx.writeOutcome(outcome({ summary: "bumped alpha" }));
+      return fakeTurnResult(req);
+    });
+    const third = await runPm(runtime, {
+      iteration: 1,
+      state: derive(await runtime.store.listTasks(), []),
+      cwd: root,
+    });
+    expect(third.status).toBe("done");
     const alpha = await runtime.store.readTask("alpha");
     expect(alpha?.body).toContain("The revised design.");
     expect(alpha?.body).not.toContain("The original design.");
@@ -158,7 +176,9 @@ describe("PM derive carries selected design text", () => {
     // task file itself.
     fs.writeFileSync(planPath, plan("The original design."), "utf8");
     fake.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "nothing to derive" }));
+      const current = readTaskFile(runtime, "alpha");
+      pmWriteTaskText(runtime, renderTaskFile({ ...current, revision: 1 }));
+      ctx.writeOutcome(outcome({ summary: "rewrote the task" }));
       return fakeTurnResult(req);
     });
     const second = await runPm(runtime, {
@@ -231,7 +251,7 @@ describe("PM derive carries selected design text", () => {
     const plan = (design: string) =>
       `# Plan\n\n## Design\n\n${design}\n\n## alpha\nCreate alpha.txt.\n`;
     fs.writeFileSync(planPath, plan("The revised design."), "utf8");
-    const looseHeading = "## Concern c-96e10a1de8 (risk, architect)";
+    const looseHeading = "## Concern about the retry window";
     const looseFold = `${looseHeading}\n\nthe retry window drops head names\n\njudge whether it is valid; address it or report it invalid with evidence`;
     const originalDesign = "## Design\n\nThe original design.";
     fake.script((req, ctx) => {
@@ -250,10 +270,16 @@ describe("PM derive carries selected design text", () => {
       repairPrompt = promptWithFolder(req);
       pmWriteTaskText(
         runtime,
-        designTask(
-          "Design",
-          `Why: alpha.\n\n${DESIGN_HEADING}\n\n${originalDesign}\n\n${FOLD}`,
-        ),
+        renderTaskFile({
+          ...parseTaskFile(
+            designTask(
+              "Design",
+              `Why: alpha.\n\n${DESIGN_HEADING}\n\n${originalDesign}\n\n${FOLD}`,
+            ),
+            "alpha",
+          ),
+          revision: 1,
+        }),
       );
       ctx.writeOutcome(
         outcome({ summary: "canonicalized the folded concern heading" }),

@@ -84,6 +84,7 @@ function scriptConfiguredArchitectFlow(
 interface ConfiguredFlowOptions {
   flows?: unknown[];
   launchReason?: BoundaryOptions["launchReason"];
+  prepare?: (runtime: Awaited<ReturnType<typeof makeRuntime>>) => Promise<void>;
 }
 
 async function runsConfiguredArchitectFlow(opts: ConfiguredFlowOptions = {}) {
@@ -115,6 +116,7 @@ async function runsConfiguredArchitectFlow(opts: ConfiguredFlowOptions = {}) {
   await writeRuntimeTask(runtime, task("alpha"));
   fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), PLAN, "utf8");
   scriptConfiguredArchitectFlow(harness, runtime);
+  await opts.prepare?.(runtime);
   const boundary = await runBoundary(runtime, {
     relaunch: false,
     ...(opts.launchReason ? { launchReason: opts.launchReason } : {}),
@@ -280,6 +282,56 @@ function architectTriggerStampTest(): void {
   });
 }
 
+function consultFallbackFlowTest(): void {
+  it("runs the full flow when no flow names consult", async () => {
+    const scope = await runsConfiguredArchitectFlow({
+      flows: [
+        {
+          when: ["initial"],
+          steps: [
+            { id: "architect" },
+            {
+              id: "secondreview",
+              prompt: "secondreview",
+              alias: "plan-reviewer",
+            },
+            { id: "pm" },
+          ],
+        },
+      ],
+      prepare: async (runtime) => {
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            step: "techlead",
+            round: 1,
+            actor: "agent",
+            alias: "tech-lead",
+            planCheckOrigin: "execution-review",
+          },
+          {
+            ok: true,
+            outcome: outcome({
+              summary: "reviewed",
+              executionReview: {
+                decisions: [],
+                concerns: [],
+                consult: "brief",
+                ask: "which store?",
+              },
+            }),
+          },
+        );
+      },
+    });
+    try {
+      expect(ranSteps(scope.harness)).toContain("secondreview");
+    } finally {
+      cleanupFlowRepo(scope.repo);
+    }
+  });
+}
+
 describe("configured architect flow", () => {
   configOnlyFlowTest();
 
@@ -290,4 +342,6 @@ describe("configured architect flow", () => {
   initialFlowFallbackTest();
 
   architectTriggerStampTest();
+
+  consultFallbackFlowTest();
 });

@@ -12,13 +12,12 @@ import { formatPlanDiff, type PlanDocument } from "../plan-file.js";
 import { defineLazyPromptVar, type PromptLibrary } from "../prompts.js";
 import { materialHash } from "../task-material.js";
 import type { KernelRuntime, State, TaskFile } from "../types.js";
-import { FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import type {
   PmTaskBaseline,
   PmTaskBaselineRow,
 } from "./plan-sessions-types.js";
 import { isFrozenStatus } from "../tasks.js";
-import { sameDeps } from "./routes/plan-check-deps.js";
+import { sameDeps } from "./routes/tech-lead-deps.js";
 import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type {
@@ -228,7 +227,6 @@ export function pmTurnVars(
     stalls: input.stalls,
     plan_checks: input.planChecks,
     concerns: input.concerns,
-    fold_validity_ask: FOLD_VALIDITY_ASK,
     pm_edit_rules: pmRulesPrompt(input.mode),
   };
   defineLazyPromptVar(vars, "existing_tasks", () =>
@@ -263,10 +261,17 @@ function existingTaskLine(
   task: TaskFile,
   runningNow: boolean,
 ): string {
-  const status = state.tasks[task.slug]?.status ?? "new";
+  const derived = state.tasks[task.slug];
+  const status = derived?.status ?? "new";
   const statusLabel = runningNow ? `${status} (running)` : status;
   const deps = task.deps.join(",") || "none";
-  return `- ${task.slug} | ${statusLabel} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}`;
+  const note =
+    derived?.onHold !== undefined
+      ? ` | on hold: ${derived.onHold}`
+      : derived?.deferred !== undefined
+        ? ` | deferred: ${derived.deferred}`
+        : "";
+  return `- ${task.slug} | ${statusLabel} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}${note}`;
 }
 
 function provenanceNote(source: string): string {

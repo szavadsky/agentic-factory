@@ -146,13 +146,13 @@ export function passTrace(
     .filter(
       (record) =>
         record.iteration === iteration &&
-        (record.step === "plancheck" ||
+        (record.step === "techlead" ||
           record.step === "subarchitect" ||
           record.step === "architect"),
     )
     .sort((a, b) => a.seq - b.seq)
     .map((record) => {
-      if (record.step === "plancheck")
+      if (record.step === "techlead")
         return `check:${record.architect ?? "goal"}`;
       if (record.step === "subarchitect")
         return `subarchitect:${record.architect}`;

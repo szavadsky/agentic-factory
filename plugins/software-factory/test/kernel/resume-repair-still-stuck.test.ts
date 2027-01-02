@@ -12,7 +12,7 @@ import { expectDispatch } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
 import { goalStore } from "./resume-helpers.js";
 import {
-  checkerTurn,
+  techLeadTurn,
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
@@ -37,8 +37,8 @@ async function endsStillStuckResumedIterationAtPart1(goalDir: string) {
   );
 
   const second = new FakeHarness({ id: "fake" });
-  second.script(checkerTurn("architect"), {
-    when: whenTurn({ step: "plancheck" }),
+  second.script(techLeadTurn("architect"), {
+    when: whenTurn({ step: "techlead" }),
   });
   queueTask(second, "delta", "delta.txt");
   second.script(
@@ -92,8 +92,8 @@ async function endsStillStuckResumedIterationAtPart2(
     },
   );
   scriptStallLeave(second, ["beta"]);
-  second.script(checkerTurn("architect"), {
-    when: whenTurn({ step: "plancheck" }),
+  second.script(techLeadTurn("architect"), {
+    when: whenTurn({ step: "techlead" }),
   });
 
   await expectDispatch(
@@ -132,7 +132,7 @@ async function endsStillStuckResumedIterationAtPart3(
   const { records, store } = scope;
   expect(
     records.filter(
-      (r) => r.actor === "agent" && r.step === "plancheck" && r.iteration === 1,
+      (r) => r.actor === "agent" && r.step === "techlead" && r.iteration === 1,
     ),
   ).toHaveLength(1);
   // A script-only resume writes no digest steers.
@@ -169,8 +169,8 @@ describe("resume repair — nothing dispatchable", () => {
     const { repo, goalDir } = await interruptedAfterAlpha();
     try {
       const second = new FakeHarness({ id: "fake" });
-      second.script(checkerTurn("architect"), {
-        when: whenTurn({ step: "plancheck" }),
+      second.script(techLeadTurn("architect"), {
+        when: whenTurn({ step: "techlead" }),
       });
       queueTask(second, "beta", "beta.txt");
       queueTask(second, "gamma", "gamma.txt");

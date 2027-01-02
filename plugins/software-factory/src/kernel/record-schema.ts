@@ -237,7 +237,7 @@ const pmItemDecisionSchema = z
   .object({
     slug: z.string().min(1),
     findings: z.array(z.string()),
-    status: z.enum(["open", "decided", "checker-unavailable", "resolved"]),
+    status: z.enum(["open", "decided", "tech-lead-unavailable", "resolved"]),
     pmAnswer: z.string().optional(),
     verdict: z.string().optional(),
     reason: z.string().optional(),
@@ -370,7 +370,8 @@ type _ExactEdits = AssertTrue<
 >;
 type _ExactStepRecord = AssertTrue<
   ExactKeys<
-    StepRecord,
+    // Set on reading an old record, never stored.
+    Omit<StepRecord, "folderStep">,
     z.infer<typeof rawStepRecordSchema>,
     | "packTruncated"
     | "reviewedHeads"

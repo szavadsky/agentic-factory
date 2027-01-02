@@ -45,7 +45,7 @@ export function subarchitectRows(epics: readonly EpicRow[]): EpicRow[] {
  * turn writes the register and the direction pass consults it. A middle
  * iteration checks and reports bottom-to-top, then lets the top turn choose the
  * direction subset. Once every active epic is done the iteration is the goal's
- * last: checkers plus the bottom-up report, with no direction pass.
+ * last: plan checks plus the bottom-up report, with no direction pass.
  */
 export function sagaPassPlan(input: {
   /** The goal has attempted a top architect turn: it has left its first iteration. */
@@ -57,7 +57,7 @@ export function sagaPassPlan(input: {
   if (!input.started) {
     return {
       kind: "first",
-      checkerEpics: [],
+      planCheckEpics: [],
       reportEpics: [],
       direction: true,
     };
@@ -65,14 +65,14 @@ export function sagaPassPlan(input: {
   if (epics.length > 0 && epics.every((row) => input.epicDone(row.epic))) {
     return {
       kind: "done",
-      checkerEpics: epics,
+      planCheckEpics: epics,
       reportEpics: epics,
       direction: false,
     };
   }
   return {
     kind: "middle",
-    checkerEpics: epics,
+    planCheckEpics: epics,
     reportEpics: epics.filter((row) => !input.epicDone(row.epic)),
     direction: true,
   };

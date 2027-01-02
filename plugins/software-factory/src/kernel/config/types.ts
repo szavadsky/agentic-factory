@@ -7,7 +7,7 @@ import type { AliasConfig, ConfigFiles, GateConfig } from "../types.js";
 export interface LoadConfigOptions {
   /** Overrides run-config launch limit (--iterations). */
   iterations?: number;
-  /** Overrides run-config checker round limit (--plan-check-rounds). */
+  /** Overrides run-config plan-check round limit (--plan-check-rounds). */
   planCheckRounds?: number;
   /** Overrides run-config launch wall limit (--wall-minutes). */
   wallMinutes?: number;

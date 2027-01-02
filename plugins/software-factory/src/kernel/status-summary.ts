@@ -35,10 +35,12 @@ export function mechanicalSummary(
   goal: GoalStatus,
   iteration: number,
   counts: StatusTaskCounts,
+  call?: string,
 ): StatusSummary {
-  const text =
+  const base =
     counts.total === 0
       ? `Goal ${goal}, iteration ${iteration}; no task recorded yet.`
       : `Goal ${goal}, iteration ${iteration}; ${counts.landed} of ${counts.total} tasks landed, ${counts.open} open, ${counts.parked} parked.`;
+  const text = call ? `${base} ${call}.` : base;
   return { source: "mechanical", text, iteration };
 }

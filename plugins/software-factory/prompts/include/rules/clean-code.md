@@ -1,5 +1,5 @@
 - Repository conventions override these defaults.
-- Test real behavior through real system interactions: the task's stated edge cases and failure paths, not only success. A test mirroring the implementation, asserting a mock, or covering only the happy path is not a test.
+- Test real behavior through real system interactions: the task's stated edge cases and failure paths, not only success. A test mirroring the implementation, asserting a mock, or covering only the happy path is not a test. Extend the test that covers the area before adding one; each case names a defect it would catch.
 - A timeout detects a hang, never slowness.
 - Smallest correct change at the task's seam; delete dead weight, never comment it out; no speculative abstraction.
 - Self-documenting names; comments only for a non-trivial why; update invalidated docs.

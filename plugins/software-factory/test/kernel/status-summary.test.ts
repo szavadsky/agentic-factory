@@ -143,6 +143,41 @@ describe("status summary", () => {
       removeTreeSync(root);
     }
   });
+
+  it("names a pending architect call in the mechanical account", async () => {
+    const { root, store } = await goalStore();
+    try {
+      await store.appendRecord(
+        {
+          iteration: 1,
+          step: "techlead",
+          round: 1,
+          actor: "agent",
+          planCheckOrigin: "execution-review",
+        },
+        {
+          ok: true,
+          outcome: {
+            status: "done",
+            summary: "reviewed",
+            concerns: [],
+            forward: [],
+            executionReview: {
+              decisions: [],
+              concerns: [],
+              consult: "brief",
+              ask: "which store?",
+            },
+          },
+        },
+      );
+      const status = await rebuilt(store);
+      expect(status.summary.source).toBe("mechanical");
+      expect(status.summary.text).toContain("which store?");
+    } finally {
+      removeTreeSync(root);
+    }
+  });
 });
 
 describe("PM summary across turns", () => {

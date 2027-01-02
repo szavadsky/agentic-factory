@@ -14,6 +14,7 @@ import type {
 } from "./concern-disposition-types.js";
 import { concernProvenance } from "./concern-provenance.js";
 import { baseContinuations } from "./derive/shared.js";
+import { reviewCancels } from "./execution-review-records.js";
 import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
 import {
   isIncompleteGateEvidence,
@@ -307,6 +308,7 @@ export function taskLandedMaps(sorted: readonly StepRecord[]): {
     if ((rec.step === "merge" || rec.step === "finish") && rec.ok)
       landedAt.set(rec.slug, Math.max(landedAt.get(rec.slug) ?? -1, rec.seq));
   }
+  for (const { slug } of sorted.flatMap(reviewCancels)) cancelled.add(slug);
   return { landedAt, cancelled };
 }
 
@@ -467,11 +469,11 @@ export function secondUpscopeConcernIds(
 }
 
 /**
- * A second upscope in one chain goes to the plan checker/architect, never
+ * A second upscope in one chain goes to the tech lead/architect, never
  * another follow-up: an upscope raised inside the chain of an earlier upscope
  * raise is handed off instead of opening yet another follow-up. The
- * `plan-checker` send-on is set only when no standing disposition exists, so
- * a checker judgment (resolve/task/dismiss/architect), a fold, a duplicate
+ * `tech-lead` send-on is set only when no standing disposition exists, so
+ * a tech lead judgment (resolve/task/dismiss/architect), a fold, a duplicate
  * or a PM hold on a chained raise is never overwritten.
  */
 export function markSecondUpscopeChain(
@@ -489,7 +491,7 @@ export function markSecondUpscopeChain(
     if (!secondIds.has(state.derived.id)) continue;
     state.disposition = {
       id: state.derived.id,
-      kind: "plan-checker",
+      kind: "tech-lead",
       seq: state.derived.lastSeq,
       reason: "second upscope in one chain",
     };

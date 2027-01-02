@@ -25,7 +25,7 @@ function latestPmItems(records: readonly StepRecord[]): PmItemDecision[] {
   return [...latest.values()].sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
-/** Currently unresolved rejected PM items (open or checker-unavailable). */
+/** Currently unresolved rejected PM items (open or tech-lead-unavailable). */
 export function openRejectedPmItems(
   records: readonly StepRecord[],
 ): PmItemDecision[] {
@@ -48,7 +48,7 @@ export function formatRejectedPmItems(
 ): string {
   const header = validEditsStand
     ? "Rejected item(s) returned alone (valid edits from the previous turn stand on disk):"
-    : "Unresolved rejected item(s) from a previous PM turn (still open because the plan checker could not decide):";
+    : "Unresolved rejected item(s) from a previous PM turn (still open because the tech lead could not decide):";
   const lines = items.map((item) => {
     const note = item.reason ? ` (${item.reason})` : "";
     return `- ${item.slug}: ${item.findings.join("; ")}${note}`;

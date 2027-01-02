@@ -37,7 +37,7 @@ import { readPlanDocuments } from "../../src/kernel/origin-metrics.js";
 import { KERNEL_TURN_STEPS } from "../../src/kernel/outcome.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { kernelStepOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
-import { lastGateRecord, planCheckVars } from "../../src/kernel/plan-check.js";
+import { lastGateRecord, planCheckVars } from "../../src/kernel/tech-lead.js";
 import {
   formatPlanDiff,
   formatPlanList,
@@ -90,7 +90,7 @@ const VIEW_KEYS = [
   "architectPackPreparer",
   "architectPackFallback",
   "epicPack",
-  "planCheckerPrompt",
+  "techLeadPrompt",
   "pmPrompt",
   "status",
   "summary",
@@ -167,7 +167,7 @@ function renderTurnPrompt(
   library: PromptLibrary,
   fragment: string,
   vars: Record<string, string>,
-  step: "pm" | "plancheck",
+  step: "pm" | "techlead",
 ): string {
   return library.render(fragment, {
     ...vars,
@@ -340,10 +340,10 @@ export async function buildScaleFixture(
           return renderContextPack(architectInput, prompts);
         case "epicPack":
           return renderContextPack(epicInput, prompts);
-        case "planCheckerPrompt":
+        case "techLeadPrompt":
           return renderTurnPrompt(
             promptLibrary,
-            "plan-checker",
+            "tech-lead",
             {
               ...planCheckVars(
                 runtime,
@@ -356,7 +356,7 @@ export async function buildScaleFixture(
               ),
               outcome_path: outcomePath,
             },
-            "plancheck",
+            "techlead",
           );
         case "pmPrompt":
           return renderTurnPrompt(
@@ -452,7 +452,7 @@ export async function buildScaleFixture(
       openWithPlanBullets: openRows.filter(([slug]) => bullets.has(slug))
         .length,
       parkedTasks: byStatus["parked"] ?? 0,
-      planCheckRecords: data.specs.filter((s) => s.step === "plancheck").length,
+      planCheckRecords: data.specs.filter((s) => s.step === "techlead").length,
       iterations: new Set(records.map((r) => r.iteration)).size,
       epics: [...SCALE_EPICS],
       concernTextLengths: data.stats.textLengths,

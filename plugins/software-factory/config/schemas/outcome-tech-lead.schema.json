@@ -1,0 +1,377 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "number",
+      "const": 2,
+      "description": "outcome contract version stamped on new records (`2`); unversioned records are legacy"
+    },
+    "summary": {
+      "type": "string",
+      "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
+    },
+    "remarkables": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "what differs from or adds to the plan that the next stage should know; nobody has to decide anything; never open"
+    },
+    "concerns": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "debt",
+              "risk",
+              "uncertainty",
+              "plan",
+              "choice",
+              "upscope"
+            ],
+            "description": "the concern's kind: `debt`, `risk`, `uncertainty`, `plan`, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover"
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "description": "one debt, risk, uncertainty or design choice"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "the record, file, test or other evidence that shows the concern"
+          },
+          "dismiss": {
+            "type": "string",
+            "enum": [
+              "immaterial"
+            ],
+            "description": "review steps only: dismiss an author or QA concern, or a prior review concern the author disputed, as immaterial"
+          }
+        },
+        "required": [
+          "kind",
+          "text"
+        ]
+      },
+      "description": "what requires a decision or action above this turn: each entry names one debt, risk, uncertainty or plan issue; the concerns funnel decides who acts"
+    },
+    "forward": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "parse-only: old records close debts and answer steers here; no prompt asks for a line; `debtClosed` and `steerAnswers` are the protocol"
+    },
+    "debtClosed": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the debt's id in the pack's debt register"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "what removed the debt"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      },
+      "description": "close one open debt by the id in the pack's debt register; reason says what removed it; one entry per done debt you close; debt retires only through this or a `debt closed:` line"
+    },
+    "steerAnswers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "steer": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the pending steer's id"
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the architect's answer to the steer"
+          }
+        },
+        "required": [
+          "steer",
+          "answer"
+        ]
+      },
+      "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "failed"
+      ],
+      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence"
+    },
+    "planCheck": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "progress",
+            "architect"
+          ],
+          "description": "`progress` — mechanical follow-ups whose landed value outweighs their task-tier cost; `architect` — no follow-up would make net positive progress and the remainder is the architect's (a direction change, a pattern across tasks, a cross-layer or interface change, a conflict with intent, or the plan stands fully implemented); an execution fault is a follow-up, a direction problem is `architect`"
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "item": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the plan item's slug or heading"
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "done",
+                  "missing",
+                  "below-standard",
+                  "unverifiable"
+                ],
+                "description": "the item's standing: `done`, `missing`, `below-standard` or `unverifiable`"
+              },
+              "evidence": {
+                "type": "string",
+                "minLength": 1,
+                "description": "what you inspected and what you saw"
+              }
+            },
+            "required": [
+              "item",
+              "status",
+              "evidence"
+            ]
+          },
+          "description": "one entry per plan item — the item, its standing and what was inspected"
+        },
+        "followUps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "amend",
+                  "cancel",
+                  "replace",
+                  "split",
+                  "missing-dep",
+                  "unmerged",
+                  "new"
+                ],
+                "description": "the follow-up: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, `missing-dep` a missing dependency restoring dispatchability, `unmerged` done work left unmerged, or `new` a fresh task for a gap inside an existing milestone's direction"
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the slug the follow-up acts on: a parked task, the pending task a dead dependency blocks, or for `new` the fresh slug it asks for"
+              },
+              "dep": {
+                "type": "string",
+                "minLength": 1,
+                "description": "a `missing-dep` follow-up's dead dependency; absent for every other kind"
+              },
+              "milestone": {
+                "type": "string",
+                "minLength": 1,
+                "description": "a `new` follow-up's plan milestone slug; absent for every other kind"
+              },
+              "concerns": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "description": "a `new` follow-up's cited concern keys from the tech lead's brief; absent for every other kind"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "what changes and why, in words the PM can copy into the task: the problem, its boundary, the trap"
+              }
+            },
+            "required": [
+              "kind",
+              "slug",
+              "reason"
+            ]
+          },
+          "description": "the mechanical follow-up list, each with kind, slug and reason; empty on `architect`"
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the concern's id from the tech lead's brief"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "resolve",
+                  "task",
+                  "reopen",
+                  "dismiss",
+                  "architect"
+                ],
+                "description": "`resolve` — the tech lead's own check answers the concern; `task` — a follow-up does the work, naming its slug; `reopen` — the PM's fold or close is wrong; `dismiss` — the concern is not real or needs no work; `architect` — escalate the concern to the architect with its decision reason"
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "a `task` concern's follow-up slug; absent for `resolve`, `reopen`, `dismiss` and `architect`"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "why this action answers the concern"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "reason"
+            ]
+          },
+          "description": "one entry per listed concern the tech lead judges; omit the rest — a listed item left out stays open for a later check or the PM"
+        }
+      },
+      "required": [
+        "verdict"
+      ],
+      "description": "plan check only: the tech lead's report; the kernel resumes dispatch on `progress` and consults the architect on `architect`"
+    },
+    "executionReview": {
+      "type": "object",
+      "properties": {
+        "decisions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the task's slug"
+              },
+              "decision": {
+                "type": "string",
+                "enum": [
+                  "first",
+                  "change",
+                  "hold",
+                  "release",
+                  "add",
+                  "cancel"
+                ],
+                "description": "`first` — starts earlier; `change` — cut, done-when, type, tier or dependency; `hold` — waits for the architect; `release` — no longer on hold; `add` — a new task; `cancel` — an unstarted task nobody needs any more, closed by the kernel without a file"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "one line: the evidence and what it means for the goal; for type and tier, what the work turned out to need"
+              }
+            },
+            "required": [
+              "slug",
+              "decision",
+              "reason"
+            ]
+          },
+          "description": "one entry per delivered task file and per cancelled task; none for what stays as it is"
+        },
+        "concerns": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the concern's id from `XR`"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "task",
+                  "resolve",
+                  "dismiss",
+                  "architect"
+                ],
+                "description": "`task` — the delivered task in `slug` does the work and cites this id in its `concerns`; `resolve` — what landed already answers it; `dismiss` — not real, or of no use to the goal; `architect` — he decides at his next consult"
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "the slug of the task that does the work; absent for every other action"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "one line: why this action answers the concern"
+              }
+            },
+            "required": [
+              "id",
+              "action",
+              "reason"
+            ]
+          },
+          "description": "one entry per concern he decides; a listed one left out stays open and comes back"
+        },
+        "consult": {
+          "type": "string",
+          "enum": [
+            "none",
+            "brief",
+            "full"
+          ],
+          "description": "how much of the architect is needed once nothing else can start, an earlier call of yours included: `none`; `brief` — he settles the questions on hold and those in `ask`, nothing else; `full` — concerns put the plan itself in question"
+        },
+        "ask": {
+          "type": "string",
+          "minLength": 1,
+          "description": "with `brief` or `full`: each decision needed, the options you see with their consequences, the evidence by path, and the work that waits"
+        }
+      },
+      "required": [
+        "consult"
+      ],
+      "description": "the tech lead's review only: the reasons for the delivered task files, his decisions on concerns, and the call for the architect"
+    }
+  },
+  "required": [
+    "summary",
+    "status"
+  ],
+  "additionalProperties": false
+}
