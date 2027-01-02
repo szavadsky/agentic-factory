@@ -398,8 +398,9 @@ export async function designFileFindings(
   const plans = new Map<string, string | null>();
   const findings: string[] = [];
   for (const task of tasks) {
-    if (!task.design?.length) continue;
-    if (terminal.has(task.slug)) continue;
+    if (!task.design?.length || terminal.has(task.slug)) continue;
+    // The excerpt stands as written, whatever became of its heading since.
+    if (task.body.split(/\r?\n/).includes(DESIGN_HEADING)) continue;
     const plan = designPlanFor(goalDir, task);
     let planText = plans.get(plan.rel);
     if (planText === undefined) {

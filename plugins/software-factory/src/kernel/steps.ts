@@ -4,6 +4,11 @@
 export const TECH_LEAD_STEP = "techlead";
 export const TECH_LEAD_REVIEW_PROMPT = "tech-lead-review";
 
+/** A recorded step under its current name; older records say `plancheck`. */
+export function currentStep(step: string): string {
+  return step === "plancheck" ? TECH_LEAD_STEP : step;
+}
+
 /** Script step committing a stall turn's routes; one record per park-decision turn. */
 export const STALL_ROUTES_STEP = "stall-routes";
 

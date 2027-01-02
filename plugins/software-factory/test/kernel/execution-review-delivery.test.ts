@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -13,13 +14,18 @@ import {
 import { EXECUTION_REVIEW_ORIGIN } from "../../src/kernel/execution-review-records.js";
 import {
   acceptedExecutionReviewOutcome,
+  executionReviewFindings,
   resolveExecutionReview,
 } from "../../src/kernel/execution-review-validation.js";
 import { followUpReviewVerdicts } from "../../src/kernel/follow-up-review.js";
 import { TECH_LEAD_STEP } from "../../src/kernel/steps.js";
 import { DESIGN_HEADING } from "../../src/kernel/task-design.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import type { StepRecord } from "../../src/kernel/types.js";
+import type {
+  ExecutionReview,
+  StepRecord,
+  TaskFile,
+} from "../../src/kernel/types.js";
 import { reviewOutcome, reviewRecord } from "./execution-review-helpers.js";
 import { rec, task } from "./helpers.js";
 import {
@@ -38,41 +44,41 @@ function tempQueue(files: Record<string, string>): string {
   return dir;
 }
 
-describe("execution review: delivery", () => {
-  const repos: ReturnType<typeof setupFlowRepo>[] = [];
-  afterEach(() => {
-    for (const repo of repos.splice(0)) cleanupFlowRepo(repo.repo);
+const repos: ReturnType<typeof setupFlowRepo>[] = [];
+afterEach(() => {
+  for (const repo of repos.splice(0)) cleanupFlowRepo(repo.repo);
+});
+
+async function fixture() {
+  const setup = setupFlowRepo({});
+  repos.push(setup);
+  const runtime = await makeRuntime(setup.repo, setup.goal, {
+    fake: new (await import("../../src/harness/fake/index.js")).FakeHarness({
+      id: "fake",
+    }),
   });
+  return runtime;
+}
 
-  async function fixture() {
-    const setup = setupFlowRepo({});
-    repos.push(setup);
-    const runtime = await makeRuntime(setup.repo, setup.goal, {
-      fake: new (await import("../../src/harness/fake/index.js")).FakeHarness({
-        id: "fake",
-      }),
-    });
-    return runtime;
-  }
+async function checkFor(
+  runtime: Awaited<ReturnType<typeof fixture>>,
+  queueDir: string,
+  concernIds: string[] = [],
+) {
+  const tasks = await runtime.store.listTasks();
+  const records = await runtime.store.listRecords();
+  const state = derive(tasks, records, runtime.configs.process.flows);
+  return {
+    kind: "execution-review" as const,
+    iteration: 1,
+    queueDir,
+    taskTexts: await runtime.store.tasks.texts(),
+    state,
+    concernIds: new Set(concernIds),
+  };
+}
 
-  async function checkFor(
-    runtime: Awaited<ReturnType<typeof fixture>>,
-    queueDir: string,
-    concernIds: string[] = [],
-  ) {
-    const tasks = await runtime.store.listTasks();
-    const records = await runtime.store.listRecords();
-    const state = derive(tasks, records, runtime.configs.process.flows);
-    return {
-      kind: "execution-review" as const,
-      iteration: 1,
-      queueDir,
-      taskTexts: await runtime.store.tasks.texts(),
-      state,
-      concernIds: new Set(concernIds),
-    };
-  }
-
+describe("execution review: delivery", () => {
   it("applies a new and a changed unstarted task; sends back a started file, a cycle, a missing decision and an unknown concern id; drops only what stays invalid", async () => {
     const runtime = await fixture();
     await writeTask(runtime, task("change-me", { title: "old" }));
@@ -123,7 +129,7 @@ describe("execution review: delivery", () => {
     const resolution = await resolveExecutionReview(
       runtime,
       check,
-      out.executionReview,
+      out.executionReview!,
     );
     expect([...resolution.files.keys()].sort()).toEqual([
       "change-me",
@@ -174,9 +180,11 @@ describe("execution review: delivery", () => {
     const resolution = await resolveExecutionReview(
       runtime,
       check,
-      out.executionReview,
+      out.executionReview!,
     );
-    expect(resolution.findings.join("\n")).toContain("wait for it");
+    expect(resolution.findings.join("\n")).toContain(
+      'cannot cancel "blocked-cancel"',
+    );
     expect(resolution.decisions.map((d) => d.slug).sort()).toEqual([
       "cancel-me",
       "hold-me",
@@ -192,6 +200,68 @@ describe("execution review: delivery", () => {
     const state = derive(tasks, [review], runtime.configs.process.flows);
     expect(state.tasks["cancel-me"]?.status).toBe("cancelled");
     expect(state.tasks["blocked-cancel"]?.status).not.toBe("cancelled");
+  });
+
+  it("cancels a chain of tasks and one member of a milestone others wait for, never the last", async () => {
+    const runtime = await fixture();
+    for (const item of [
+      task("base"),
+      task("next", { deps: ["base"] }),
+      task("m-one", { milestone: "m1" }),
+      task("m-two", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ])
+      await writeTask(runtime, item);
+    const check = await checkFor(runtime, tempQueue({}));
+    const cancelled = async (...slugs: string[]) =>
+      (
+        await resolveExecutionReview(runtime, check, {
+          decisions: slugs.map((slug) => ({
+            slug,
+            decision: "cancel",
+            reason: "unneeded",
+          })),
+          concerns: [],
+          consult: "none",
+        })
+      ).decisions.map(({ slug }) => slug);
+    expect(await cancelled("base", "next")).toEqual(["base", "next"]);
+    expect(await cancelled("base")).toEqual([]);
+    expect(await cancelled("m-one")).toEqual(["m-one"]);
+    expect(await cancelled("m-one", "m-two")).toEqual([]);
+  });
+
+  it("refuses what is not his: deferral, the kernel's task type, a concern its task does not cite, a review without a report", async () => {
+    const runtime = await fixture();
+    await writeTask(runtime, task("plain"));
+    await writeTask(runtime, task("later", { deferred: "not now" }));
+    const problem = async (
+      patch: Partial<TaskFile>,
+      slug = "plain",
+      concerns: ExecutionReview["concerns"] = [],
+    ) => {
+      const queue = tempQueue({ [slug]: renderTaskFile(task(slug, patch)) });
+      const check = await checkFor(runtime, queue, ["c-1"]);
+      const { findings } = await resolveExecutionReview(runtime, check, {
+        decisions: [{ slug, decision: "change", reason: "better" }],
+        concerns,
+        consult: "none",
+      });
+      return findings.join("\n");
+    };
+    expect(await problem({ title: "new" })).toBe("");
+    expect(await problem({ deferred: "later" })).toContain("sets deferred");
+    expect(await problem({}, "later")).toContain("is deferred");
+    expect(await problem({ type: CICD_REPAIR_TYPE })).toContain("kernel-owned");
+    expect(
+      await problem({}, "plain", [
+        { id: "c-1", action: "task", slug: "plain", reason: "goes there" },
+      ]),
+    ).toContain("does not cite it");
+    const check = await checkFor(runtime, tempQueue({}));
+    expect(
+      await executionReviewFindings(runtime, check, outcome({})),
+    ).toHaveLength(1);
   });
 
   it("ends concerns with task, resolve, dismiss or leaves them for the architect with the reason", async () => {
@@ -236,7 +306,9 @@ describe("execution review: delivery", () => {
       reason: "beyond design",
     });
   });
+});
 
+describe("execution review: sealing and replay", () => {
   it("expands accepted task text before sealing, so replay writes the final text", async () => {
     const runtime = await fixture();
     await runtime.store.plans.write(
@@ -269,7 +341,7 @@ describe("execution review: delivery", () => {
     const resolution = await resolveExecutionReview(
       runtime,
       check,
-      out.executionReview,
+      out.executionReview!,
     );
     expect(resolution.findings).toEqual([]);
     const sealed = resolution.files.get("design-me") ?? "";

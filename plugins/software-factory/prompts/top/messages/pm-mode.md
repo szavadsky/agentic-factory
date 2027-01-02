@@ -49,7 +49,7 @@ The open concerns list one batch of undisposed, unjudged concerns (blocking firs
 - `forward` — everything else, for the tech lead: same hold, `slugs: []`, `goal: false`. He decides whether it is worth doing and writes the task.
 - `block` — remaining work is wasteful: steer-hold shape; `goal: false` with `slugs` withholds those tasks, `goal: true` with `slugs: []` gates development (resolution work and spikes still dispatch).
 
-`cicd-escalation` (urgent, after a failed repair): file the repair or quarantine task first in `order`; `block` only tasks the red stops, or gate development with `goal: true`; `forward` only for a cross-layer fix or a question of direction; never a flaky/slow test alone.
+`cicd-escalation` (a repair failed): `block` the tasks the red stops, or development with `goal: true`; `forward` it when it stops none. Never gate for a flaky or slow test alone.
 
 An owned concern leaves the architect pack while its task is open; cancel task and it returns. Close done debt, or debt on a gap nothing can produce, in `debtClosed` by its register id; a hold file leaves it in the register. Own open debt by citing its id in `concerns:`; leave debt for the architect with a hold file.
 {% endif %}

@@ -3,7 +3,7 @@
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import { infraCause } from "./cause.js";
-import { concernPollBlocked } from "./dispatch-concerns.js";
+import { canFillCapacity, concernPollBlocked } from "./dispatch-concerns.js";
 import type {
   ActiveHolds,
   DispatchState,
@@ -65,6 +65,7 @@ export function updateReviewDue(
   },
   hold: ActiveHolds,
 ): void {
+  const followUps = hold.followUps ?? new Set<string>();
   state.reviewDue = executionReviewDue({
     records: read.recordsBefore,
     tasks: read.tasks,
@@ -72,9 +73,17 @@ export function updateReviewDue(
     config: state.runtime.configs.process.executionReview,
     holds: state.holds,
     flows: state.runtime.configs.process.flows,
-    followUps: hold.followUps ?? new Set(),
-    held: hold.slugs,
-    running: state.running.size > 0,
+    followUps,
+    idle:
+      followUps.size > 0 &&
+      state.running.size === 0 &&
+      !canFillCapacity(
+        state,
+        read.snapshot,
+        read.tasks,
+        read.recordsBefore,
+        hold,
+      ),
   }).cause;
 }
 
@@ -108,7 +117,7 @@ export function pollExecutionReview(
       runExecutionReview(state.runtime, {
         iteration: state.iteration,
         cwd: state.runtime.paths.goalCheckout,
-        followUpReviewSlugs: slugs,
+        running: new Set(state.running.keys()),
       }),
   )
     .then((turn) => {

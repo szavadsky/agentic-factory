@@ -5,6 +5,7 @@
  * with no import cycle.
  */
 
+import { isInterrupted } from "./cause.js";
 import { isCompletedExecutionReview } from "./execution-review-records.js";
 import type { FollowUpReviewVerdict } from "./follow-up-review-types.js";
 import {
@@ -73,6 +74,7 @@ export function followUpReviewVerdicts(
         rec.actor === "agent" &&
         rec.step === TECH_LEAD_STEP &&
         rec.endedAt !== undefined &&
+        !isInterrupted(rec) &&
         (rec.followUpReviewSlugs?.length ?? 0) > 0,
     )
     .sort(bySeq);

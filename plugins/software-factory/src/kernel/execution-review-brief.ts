@@ -3,8 +3,7 @@
 import { oneLine } from "../core/text.js";
 import { pendingCall } from "./architect-call.js";
 import { formatCause } from "./cause.js";
-import { deriveConcerns } from "./concern-dispositions.js";
-import { heldByConcern } from "./context-pack/misc.js";
+import { heldWork, undecidedConcerns } from "./execution-review-concerns.js";
 import {
   isCompletedExecutionReview,
   lastLook,
@@ -12,10 +11,8 @@ import {
 import { openTask } from "./derive.js";
 import { waitingFollowUpSlugs } from "./follow-up-review.js";
 import { bySeq } from "./record-time.js";
-import type { Hold } from "./mailbox/types.js";
-import { techLeadConcernBatch } from "./tech-lead-concerns.js";
 import type {
-  FlowDefinition,
+  Outcome,
   State,
   StepRecord,
   TaskFile,
@@ -34,24 +31,6 @@ interface EndedEvent {
   remarkables: string[];
 }
 
-function lastAgentOutcome(
-  records: readonly StepRecord[],
-  slug: string,
-  upToSeq: number,
-): StepRecord["outcome"] {
-  return [...records]
-    .filter(
-      (rec) =>
-        rec.seq <= upToSeq &&
-        rec.slug === slug &&
-        rec.actor === "agent" &&
-        rec.endedAt !== undefined &&
-        rec.outcome !== undefined,
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1)?.outcome;
-}
-
 function endingLabel(rec: StepRecord, status: TaskStatus | undefined): string {
   if (rec.step === "merge")
     return status === "finished" ? "finished" : "merged";
@@ -61,36 +40,63 @@ function endingLabel(rec: StepRecord, status: TaskStatus | undefined): string {
   return rec.step;
 }
 
+/** Whether `rec` ends its task's flow. */
+function endsFlow(rec: StepRecord): boolean {
+  if (rec.step === "park") return true;
+  if (rec.step === "cancel") return rec.actor === "script";
+  return (rec.step === "merge" || rec.step === "finish") && rec.ok === true;
+}
+
+/** One ended flow: the last agent's summary, and what any of its turns found remarkable. */
+function endedEvent(
+  rec: StepRecord & { slug: string },
+  turns: readonly Outcome[],
+  milestone: string | undefined,
+  status: TaskStatus | undefined,
+): EndedEvent {
+  const cause =
+    rec.step === "park" || rec.step === "cancel" ? rec.cause : undefined;
+  const summary = cause
+    ? formatCause(cause)
+    : (turns.at(-1)?.summary.split(/\n\s*\n/, 1)[0] ?? "no summary");
+  const remarkables = turns.flatMap((turn) => turn.remarkables ?? []);
+  return {
+    slug: rec.slug,
+    ending: endingLabel(rec, status),
+    milestone: milestone ?? "none",
+    summary: oneLine(summary),
+    remarkables: [...new Set(remarkables.map(oneLine))],
+  };
+}
+
 function endedEvents(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
   state: Pick<State, "tasks">,
   lastLook: number,
 ): EndedEvent[] {
-  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+  const milestones = new Map(tasks.map((task) => [task.slug, task.milestone]));
+  const open = new Map<string, Outcome[]>();
   const events: EndedEvent[] = [];
   for (const rec of records) {
-    if (rec.seq <= lastLook || !rec.endedAt || rec.slug === undefined) continue;
-    const terminal =
-      rec.step === "park" ||
-      (rec.step === "cancel" && rec.actor === "script") ||
-      ((rec.step === "merge" || rec.step === "finish") && rec.ok === true);
-    if (!terminal) continue;
-    const slug = rec.slug;
-    const task = bySlug.get(slug);
-    const outcome = lastAgentOutcome(records, slug, rec.seq);
-    const cause =
-      rec.step === "park" || rec.step === "cancel" ? rec.cause : undefined;
-    const summary = cause
-      ? formatCause(cause)
-      : (outcome?.summary.split(/\n\s*\n/, 1)[0] ?? "no summary");
-    events.push({
-      slug,
-      ending: endingLabel(rec, state.tasks[slug]?.status),
-      milestone: task?.milestone ?? "none",
-      summary: oneLine(summary),
-      remarkables: (outcome?.remarkables ?? []).map(oneLine),
-    });
+    const { slug } = rec;
+    if (slug === undefined || !rec.endedAt) continue;
+    const turns = open.get(slug) ?? [];
+    if (!endsFlow(rec)) {
+      if (rec.actor === "agent" && rec.outcome !== undefined)
+        open.set(slug, [...turns, rec.outcome]);
+      continue;
+    }
+    open.delete(slug);
+    if (rec.seq > lastLook)
+      events.push(
+        endedEvent(
+          { ...rec, slug },
+          turns,
+          milestones.get(slug),
+          state.tasks[slug]?.status,
+        ),
+      );
   }
   return events;
 }
@@ -131,29 +137,19 @@ function openTaskLine(
   return `- ${task.slug} — ${fields.join("; ")}`;
 }
 
-function reviewConcernLines(
-  records: readonly StepRecord[],
-  tasks: readonly TaskFile[],
-  holds: readonly Hold[],
-  state: Pick<State, "tasks">,
-  flows: Readonly<Record<string, FlowDefinition>> | undefined,
-): string[] {
-  const batch = techLeadConcernBatch(records, tasks, holds, undefined, state);
-  if (batch.concerns.length === 0) return ["none"];
-  const derived = deriveConcerns(records, { tasks, holds, flows });
-  const held = heldByConcern(batch.concerns, holds);
-  const lines: string[] = [];
-  for (const concern of batch.concerns) {
-    const detail = derived.concerns.get(concern.id);
-    const raisers = detail?.raisers
+function undecidedLines({
+  derived,
+  holds,
+}: Pick<ExecutionReviewBriefInput, "derived" | "holds">): string[] {
+  const held = heldWork(derived, holds);
+  const lines = undecidedConcerns(derived).map((concern) => {
+    const raisers = concern.raisers
       .map((raiser) => raiser.slug ?? raiser.step ?? "goal")
       .join(", ");
-    const blocks = held.get(concern.id) ?? [];
-    lines.push(
-      `- ${concern.id} [${concern.kind}] ${concern.text}${concern.evidence ? ` (${concern.evidence})` : ""} — raiser: ${raisers || concern.source} — blocks: ${blocks.length > 0 ? blocks.join(", ") : "none"}`,
-    );
-  }
-  return lines;
+    const evidence = concern.evidence ? ` (${concern.evidence})` : "";
+    return `- ${concern.id} [${concern.kind}] ${concern.text}${evidence} — raiser: ${raisers || concern.source} — blocks: ${held.get(concern.id)?.join(", ") ?? "none"}${derived.dispositions.has(concern.id) ? "" : " — not sorted by the PM yet"}`;
+  });
+  return lines.length > 0 ? lines : ["none"];
 }
 
 function lastReviewLines(records: readonly StepRecord[]): string[] {
@@ -181,7 +177,6 @@ function standingCallLines(records: readonly StepRecord[]): string[] {
 /** Builds the review brief the tech lead reads as `execution_review`. */
 export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
   const records = [...input.records].sort(bySeq);
-  const holds = input.holds ?? [];
   const lookSeq = lastLook(records)?.seq ?? 0;
   const bySlug = [...input.tasks].sort((a, b) => a.slug.localeCompare(b.slug));
   const open = bySlug.filter((task) => openTask(input.state.tasks[task.slug]));
@@ -213,14 +208,8 @@ export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
       ? deferred.map((task) => `- ${task.slug}: ${task.deferred}`)
       : ["none"]),
     "",
-    "## Concerns passed to you",
-    ...reviewConcernLines(
-      records,
-      input.tasks,
-      holds,
-      input.state,
-      input.flows,
-    ),
+    "## Open concerns",
+    ...undecidedLines(input),
     "",
     "## Reasons of your last review",
     ...lastReviewLines(records),

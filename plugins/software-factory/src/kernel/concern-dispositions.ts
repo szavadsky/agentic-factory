@@ -141,10 +141,10 @@ function applyTechLeadEntry(
 
 /** His decisions in one record: of a plan check, or of a completed review. */
 function techLeadEntries(rec: StepRecord): readonly PlanCheckConcern[] {
-  const review = isCompletedExecutionReview(rec)
+  const report = isCompletedExecutionReview(rec)
     ? rec.outcome?.executionReview
-    : undefined;
-  return rec.outcome?.planCheck?.concerns ?? review?.concerns ?? [];
+    : rec.outcome?.planCheck;
+  return report?.concerns ?? [];
 }
 
 /** One record's tech lead entries as dispositions. */

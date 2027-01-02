@@ -101,9 +101,8 @@
   <text x="682" y="364" class="s">of tasks ended since its last look:</text>
   <text x="682" y="379" class="s">what may open tasks build on now?</text>
 
-  <text x="682" y="434" class="bh">PM condenses them</text>
-  <text x="682" y="454" class="s">into a few lines of the iteration</text>
-  <text x="682" y="469" class="s">summary</text>
+  <text x="682" y="434" class="bh">Iteration summary</text>
+  <text x="682" y="454" class="s">lists them all, by task</text>
 
   <text x="682" y="610" class="bh">Every task outcome</text>
   <text x="682" y="630" class="q">“the plan said a JSON file, I used</text>
@@ -124,7 +123,7 @@
   <text x="44" y="772" class="h">History, written by the kernel</text>
   <text x="44" y="794" class="s">Each concern ends in one decision: dismissed · duplicate · part of task X · new task Y · addressed · not taken up.</text>
   <text x="44" y="812" class="s">It keeps what was raised, how often and by whom, who decided and why, and which task came of it; remarkables beside them.</text>
-  <text x="44" y="830" class="s">The tech lead and the architect flow look up a topic that comes back; the owner can override a decision on the dashboard.</text>
+  <text x="44" y="830" class="s">The tech lead and the architect flow look up a topic that comes back; the owner can override a decision with a steer.</text>
   <rect x="44" y="842" width="430" height="26" rx="13" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
   <text x="259" y="859" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="middle">One self-build run: 114 tasks · 201 concerns · 30 follow-up tasks</text>
 </svg>

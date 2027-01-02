@@ -313,6 +313,17 @@ describe("design selectors", () => {
       ).toEqual([
         'task "alpha" design selector "Missing" cannot resolve: plan.md is missing',
       ]);
+      // A written excerpt outlives its heading.
+      const written = {
+        ...archivedTask,
+        body: `${archivedTask.body}\n\n${DESIGN_HEADING}\n\nThe excerpt.`,
+      };
+      expect(
+        await designFileFindings(
+          [written],
+          path.join("/nonexistent/goal", "tasks"),
+        ),
+      ).toEqual([]);
     },
   );
 });

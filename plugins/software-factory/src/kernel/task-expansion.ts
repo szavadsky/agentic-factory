@@ -2,7 +2,7 @@
  * Task text expansion: the kernel writes the plan text selected by `design`
  * and the canonical section of each cited concern into a task body when the
  * file is new or its `design`, `concerns` or `revision` changed this turn.
- * Otherwise the body stays byte for byte.
+ * Otherwise those sections stay as they are, also when an edit drops them.
  */
 
 import type { StepEnv } from "./acceptance/types.js";
@@ -11,9 +11,11 @@ import {
   collapseWhitespace,
   concernFoldSection,
   concernTexts,
+  FOLD_HEADING,
 } from "./pm/concern-fold.js";
 import {
   carryDesign,
+  DESIGN_HEADING,
   designPlanFor,
   replaceTaskBody,
   resolveDesign,
@@ -95,11 +97,45 @@ function appendConcerns(
   return result;
 }
 
+/** The sections the kernel wrote into a body, by heading. */
+function kernelSections(body: string): Map<string, string> {
+  const sections = new Map<string, string[]>();
+  let current: string[] | undefined;
+  for (const line of body.split(/\r?\n/)) {
+    const heading = line.trim();
+    if (heading === DESIGN_HEADING || FOLD_HEADING.test(heading)) {
+      current = [];
+      sections.set(heading, current);
+    }
+    current?.push(line);
+  }
+  return new Map(
+    [...sections].map(([heading, lines]) => [heading, lines.join("\n").trim()]),
+  );
+}
+
+/**
+ * Puts back the sections an edit left out while the task still names their
+ * sources: nothing else would write that text again.
+ */
+function restoreSections(task: TaskFile, body: string, before: string): string {
+  const kept = kernelSections(body);
+  const lost = [...kernelSections(before)].filter(([heading]) =>
+    heading === DESIGN_HEADING
+      ? !kept.has(heading) && (task.design?.length ?? 0) > 0
+      : !kept.has(heading) &&
+        task.concerns?.some((id) => heading.endsWith(` ${id}`)),
+  );
+  if (lost.length === 0) return body;
+  return [body.trim(), ...lost.map(([, section]) => section)].join("\n\n");
+}
+
 /**
  * Expands one task body: the selected plan text when the design references or
  * revision changed (or the file is new), then a canonical section for each
- * cited concern whose text the body does not carry yet. `before` absent means
- * a new file; `concerns` maps known concern ids to their text.
+ * cited concern whose text the body does not carry yet; what the kernel wrote
+ * before stays. `before` absent means a new file; `concerns` maps known concern
+ * ids to their text.
  */
 export function expandTask(opts: {
   task: TaskFile;
@@ -118,6 +154,7 @@ export function expandTask(opts: {
   if (before === undefined || concernsChanged(task, before)) {
     body = appendConcerns(body, task, concerns);
   }
+  if (before !== undefined) body = restoreSections(task, body, before.body);
   return { body, findings };
 }
 
@@ -170,8 +207,7 @@ async function planTextFor(
 /**
  * Expands every open task file that is new or changed this turn, writing the
  * expanded body back when it differs. `before` is the turn's task-text
- * snapshot; a kernel write to an untouched file updates the snapshot so later
- * diffs judge the turn only on its own edits.
+ * snapshot.
  */
 export async function expandTaskFiles(
   runtime: StepEnv,
@@ -198,15 +234,13 @@ export async function expandTaskFiles(
   const findings: string[] = [];
   for (const { slug, text, task } of parsed) {
     const beforeText = before.get(slug);
+    if (beforeText === text) continue;
     const beforeTask =
       beforeText === undefined
         ? undefined
         : tryParseTaskFile(beforeText, slug, taskTypes);
     const designExpands =
       beforeTask === undefined || designChanged(task, beforeTask);
-    const concernsExpand =
-      beforeTask === undefined || concernsChanged(task, beforeTask);
-    if (!designExpands && !concernsExpand) continue;
     const plan = designExpands ? await planTextFor(runtime, plans, task) : null;
     const expanded = expandTask({
       task,
@@ -216,9 +250,10 @@ export async function expandTaskFiles(
     });
     findings.push(...expanded.findings);
     if (expanded.body === task.body) continue;
-    const next = replaceTaskBody(text, expanded.body);
-    await runtime.store.tasks.writeText(slug, next);
-    if (beforeText === text) before.set(slug, next);
+    await runtime.store.tasks.writeText(
+      slug,
+      replaceTaskBody(text, expanded.body),
+    );
   }
   return findings;
 }

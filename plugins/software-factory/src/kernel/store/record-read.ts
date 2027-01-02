@@ -12,6 +12,7 @@ import {
   readOptionalYamlSync,
 } from "./record-commit.js";
 import { readRecordEnd } from "./record-identity.js";
+import { currentStep } from "../steps.js";
 
 /** Where a record's new outcome is written: the declared path, else `outcome/<step>.yaml`. */
 export function outcomeRelPath(
@@ -40,8 +41,9 @@ export function mergeRecord(
   ended: RecordEnd & { endedAt?: string },
 ): StepRecord {
   const record: StepRecord = { ...started, ...ended };
-  if (record.step === "plancheck")
-    Object.assign(record, { step: "techlead", folderStep: "plancheck" });
+  const step = currentStep(record.step);
+  if (step !== record.step)
+    Object.assign(record, { step, folderStep: record.step });
   if (ended.sessionDropped === true) delete record.session;
   return record;
 }

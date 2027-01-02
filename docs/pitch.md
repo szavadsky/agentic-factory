@@ -46,7 +46,7 @@ Context is kept small in four ways:
 
 ## Concerns and remarkables
 
-![Two funnels. Every outcome carries two lists. Concerns need a decision and rise through implementer and QA, reviewer, PM, tech lead, architect and owner; each stage settles what is within its reach and passes up the rest, and dismissing is a normal result. Remarkables need no decision: the tech lead reads those of the tasks that ended since its last look, and the PM condenses them into the iteration summary. Both end in a history of what was raised, who decided, why and what came of it. In one self-build run of 114 tasks, 201 concerns became 30 follow-up tasks.](funnels.svg)
+![Two funnels. Every outcome carries two lists. Concerns need a decision and rise through implementer and QA, reviewer, PM, tech lead, architect and owner; each stage settles what is within its reach and passes up the rest, and dismissing is a normal result. Remarkables need no decision: the tech lead reads those of the tasks that ended since its last look, and the iteration summary lists them. Both end in a history of what was raised, who decided, why and what came of it. In one self-build run of 114 tasks, 201 concerns became 30 follow-up tasks.](funnels.svg)
 
 Every step delivers one outcome file, `outcome/<step>.yaml`, which the kernel validates against the step's schema. Besides what was achieved, a task's outcome carries two lists:
 
@@ -65,9 +65,9 @@ Most concerns stop early, so the expensive stages see few: in one self-build run
 
 Review findings on the task's own work are settled inside the flow the same way, since Anthropic's ship review process and other review studies report that more than half of them are not useful. By default the author applies a finding only if it is a net gain and in scope, and otherwise says why not. In validate-review mode, selected by config, several reviews may run and a separate adjudicator merges their findings first; the kernel skips it when no review reports any.
 
-**Remarkables need no decision.** The tech lead reads those of the tasks that ended since its last look, because they may change what open tasks build on. The PM condenses them into a few lines of the iteration summary.
+**Remarkables need no decision.** The tech lead reads those of the tasks that ended since its last look, because they may change what open tasks build on. The iteration summary lists them all.
 
-**Both end in a history** that the kernel writes: what was raised, how often and by whom, who decided and why, and what came of it. The same concern raised again is one concern with a count, and its decision stands unless there is new evidence. The tech lead and the architect flow look a topic up when it comes back, and the owner can override a decision on the dashboard.
+**Both end in a history** that the kernel writes: what was raised, how often and by whom, who decided and why, and what came of it. The same concern raised again is one concern with a count, and its decision stands unless there is new evidence. The tech lead and the architect flow look a topic up when it comes back, and the owner can override a decision with a steer.
 
 ## Task types and flows
 
@@ -105,7 +105,7 @@ Every loop in a flow is bounded. Each step that can request changes has its own 
 
 The frontier consult is the most expensive call in a run and the one whose mistakes spread furthest: a wrong plan turns into tens of wrong tasks. Four things keep its cost down and its output checked. Cheap agents prepare its context. A review in a fresh context reads the plan before any task is derived. The tech lead settles, within the architect's direction, what would otherwise pull the architect back in the middle of an iteration. What does need the architect is collected and asked at once.
 
-**The plan** gives each milestone a demoable done, the direction, known issues, the solution space and an outline of the work: the pieces, why each is needed, what builds on it, and guidance where the way is not obvious. How the outline divides the work is a proposal, not a task list; a task bullet appears only where that division matters. The plan mentions every intent slug, and the section it stands in is its delivery status: done, planned or still open (TBD). A slug may be traced through a foundation that says what it enables.
+**The plan** gives each milestone a demoable done, the direction, known issues, the solution space and an outline of the work: the pieces, why each is needed, what builds on it, and guidance where the way is not obvious. How the outline divides the work is a proposal, not a task list; a task bullet appears only where that division matters. Every intent slug has a delivery status that the architect keeps: done, planned in a named task or milestone, or still open (TBD). A slug may be traced through a foundation that says what it enables.
 
 **Principal engineer, not task master.** The factory's own self-builds showed the cost of the opposite. 97% of tasks came from architect plan bullets, and every plan check escalated. Local debt became architect-written tasks, and a done-when that did not follow from its task parked green work until the architect restated it. Instead, the architect owns the direction: design, flow, demarcation, known issues, the solution space and system-wide problems. Follow-ups, splits and local debt are settled below it. It may set a limit on a task where it is really required, saying why. Plan review may challenge it, and the task or the PM treats it as soft when a better solution exists within the goal. The architect is principal, not gospel: its mistakes must not create expensive loops of park, restate and re-emit.
 
@@ -124,7 +124,7 @@ The tech lead sits between the architect and the PM and keeps the execution of t
 
 - **Execution review**, beside the running tasks. Each event since its last look adds its weight: a task that ended 1, a failed or parked one 4, an upscope or a concern 2, the last task of a milestone 5. At a score of 20 it looks at what landed and failed, with its remarkables and concerns, and at what is open, and asks whether this course ends in a solid result, with what matters first. It then alters the tasks that have not started (order, split, type, tier, dependencies), adds, holds or cancels tasks, and gives each decision a one-line reason. What blocks other work, or is all that is left, calls it at once. Running work goes on, but until it has decided no other task starts (CI/CD repairs excepted). Weights and threshold are process config.
 - **On hold.** A task that waits on an architect decision, goes beyond the design (a new layer, a security concept, a changed contract between parts) or is work the goal can do without is put on hold with its question, and what depends on it waits too; the tech lead may propose to defer it.
-- **Calling the architect.** Questions collect while other work goes on; when nothing else can start, the architect gets them all at once. For one or a few it is a **brief consult**: in its compacted session it settles what it was asked and edits the plan where that changes it, and the PM carries it on. When concerns put the plan itself in question, and at a second call since the last full consult, the full architect flow runs. Either way the architect plans, **defers** or drops each task on hold. A deferred task holds nothing, is listed with its reason, and the closing report names it, so a later goal can take it up.
+- **Calling the architect.** Questions collect while other work goes on; when nothing else can start, the architect gets them all at once. For one or a few it is a **brief consult**: in its compacted session it settles what it was asked and edits the plan where that changes it, and the PM carries it on. When concerns put the plan itself in question, and at a second call since the last full consult, the full architect flow runs. Either way the architect plans, **defers** or drops each task on hold. A deferred task holds nothing, is listed with its reason in every iteration summary, and its file stays, so a later goal can take it up.
 - **Plan check**, before every full consult and at the natural end of an iteration. It compares the plan with the repo, reading recorded gate results rather than rerunning gates. At the natural end, when the plan can still progress, it sends tasks back to execution, up to `planCheckRounds` rounds (default 2), so the frontier model is not consulted for the last few fixes of a plan it has already settled.
 
 ## Configuration layers and prompts
@@ -265,7 +265,7 @@ The kernel requires nothing specific to software. A check is a shell script, jud
   - an urgent drain
 
   Running work is not interrupted, and every steer receives a response in the outbox.
-- **Delivery status.** The plan mentions every intent slug, and the section it stands in says whether it is done (and what shows it), planned, or TBD (and why). The HTML dashboard shows this with the concerns, costs, turns and friction.
+- **Delivery status.** For every intent slug: done (and what shows it), planned (and in which task or milestone), or TBD (and why). The HTML dashboard shows this with the concerns, costs, turns and friction.
 - **Metrics**: relative cost, tokens and wall time per merged task, and the share of wasted turns. Wasted turns are investigated by spikes, and their root causes are fixed.
 
 ## Related research

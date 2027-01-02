@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import { executionReviewBrief } from "../../src/kernel/execution-review-brief.js";
 import { executionReviewDue } from "../../src/kernel/execution-review-due.js";
@@ -38,7 +39,7 @@ function input(
     config,
     flows: shippedFlows(),
     followUps: waitingFollowUpSlugs(tasks, records, state),
-    running: false,
+    idle: false,
     ...extra,
   };
 }
@@ -93,7 +94,20 @@ describe("execution review: when it is due", () => {
     expect(score(upscoped)).toBe(100);
     expect(score(consult(1), planned)).toBe(10_000);
     expect(score(consult(1, { launchReason: "consult" }), planned)).toBe(0);
+    expect(score(consult(1, { step: "subarchitect" }), planned)).toBe(10_000);
     expect(score(merged(1, "a"), notRun(2))).toBe(0);
+    expect(
+      score(merged(1, "a"), notRun(2, { stop: { kind: "cancelled" } })),
+    ).toBe(1);
+    expect(
+      score(
+        merged(1, "a"),
+        notRun(2, {
+          stop: { kind: "infra", cause: "crash" },
+          orphan: { closedBy: "recovery", at: "" } as never,
+        }),
+      ),
+    ).toBe(1);
     expect(score(merged(1, "a"), consult(2), merged(3, "c"))).toBe(1);
   });
 
@@ -146,9 +160,9 @@ describe("execution review: when it is due", () => {
       const seen = notRun(3, { followUpReviewSlugs: ["fix"] });
       expect(called([fix, task("b")])).toBeUndefined();
       expect(called([fix, task("b", { deps: ["fix"] })])).toContain("fix");
-      expect(called([fix])).toContain("fix");
-      expect(called([fix], [], { running: true })).toBeUndefined();
-      expect(called([fix], [seen])).toBeUndefined();
+      expect(called([fix])).toBeUndefined();
+      expect(called([fix], [], { idle: true })).toContain("fix");
+      expect(called([fix], [seen], { idle: true })).toBeUndefined();
     });
   });
 });
@@ -185,12 +199,21 @@ describe("execution review: brief", () => {
         slug: "done",
         outcome: outcome({
           ending: { ending: "integrate" },
-          summary: "shipped it",
-          remarkables: ["remark-one"],
+          summary: "wrote it",
+          remarkables: ["remark-author"],
         }),
       }),
-      script(3, { slug: "done", step: "merge", ok: true }),
-      rec(4, {
+      rec(3, {
+        slug: "done",
+        step: "review",
+        outcome: outcome({
+          ending: { ending: "integrate" },
+          summary: "shipped it",
+          remarkables: ["remark-reviewer"],
+        }),
+      }),
+      script(4, { slug: "done", step: "merge", ok: true }),
+      rec(5, {
         slug: "open",
         outcome: outcome({
           ending: { ending: "integrate" },
@@ -205,14 +228,15 @@ describe("execution review: brief", () => {
       tasks,
       state,
       holds,
-      flows: shippedFlows(),
+      derived: deriveConcerns(records, { tasks, holds }),
     });
     for (const token of [
       "done",
       "merged",
       "m1",
       "shipped it",
-      "remark-one",
+      "remark-author",
+      "remark-reviewer",
       "open",
       "Open title",
       "status: ready",
@@ -237,5 +261,28 @@ describe("execution review: brief", () => {
     ]) {
       expect(brief, token).toContain(token);
     }
+  });
+
+  it("lists every undecided concern, however many, and says which the PM has not sorted", () => {
+    const concerns = Array.from({ length: 40 }, (_, index) => ({
+      kind: "risk" as const,
+      text: `risk ${index}`,
+      evidence: "x",
+    }));
+    const records = [rec(1, { slug: "a", outcome: outcome({ concerns }) })];
+    const ids = concerns.map((concern) => recordedConcernId(concern));
+    const holds = ids
+      .slice(1)
+      .map((steer) => ({ steer, slugs: [], goal: false }));
+    const tasks = [task("a")];
+    const brief = executionReviewBrief({
+      records,
+      tasks,
+      state: derive(tasks, records, shippedFlows()),
+      holds,
+      derived: deriveConcerns(records, { tasks, holds }),
+    });
+    expect(ids.filter((id) => !brief.includes(id))).toEqual([]);
+    expect(brief.match(/not sorted/g)).toHaveLength(1);
   });
 });

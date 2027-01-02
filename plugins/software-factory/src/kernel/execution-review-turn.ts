@@ -7,7 +7,12 @@ import { launchIdentityFor, launchStepDir } from "./agent/launch-folder.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import type { StepCheck } from "./acceptance/types.js";
 import { makeCause } from "./cause.js";
+import { deriveConcerns } from "./concern-dispositions.js";
 import { writeConcernHistory } from "./concern-history.js";
+import {
+  passedConcerns,
+  undecidedConcerns,
+} from "./execution-review-concerns.js";
 import { storeExecutionReviewFiles } from "./execution-review-apply.js";
 import {
   acceptedExecutionReviewOutcome,
@@ -25,7 +30,6 @@ import { runWithOutageRetry } from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
-import { techLeadConcernBatch } from "./tech-lead-concerns.js";
 import { checkHolds } from "./tech-lead.js";
 import { formatPlanList } from "./plan-file.js";
 import { restoreTurn, snapshotTurn } from "./pm/reconcile.js";
@@ -34,7 +38,7 @@ import { deriveForRuntime } from "./runtime-derive.js";
 import { canReuseTechLead } from "./session-policy.js";
 import { TECH_LEAD_REVIEW_PROMPT, TECH_LEAD_STEP } from "./steps.js";
 import { withBoundaryWriter } from "./task-writer.js";
-import type { KernelRuntime } from "./types.js";
+import type { KernelRuntime, State } from "./types.js";
 
 export type {
   ExecutionReviewTurnOptions,
@@ -72,6 +76,16 @@ export function runExecutionReview(
   return withBoundaryWriter(() => runExecutionReviewTurn(runtime, opts));
 }
 
+/** Tasks dispatch has admitted count as started before their first record exists. */
+function withStarted(state: State, running: ReadonlySet<string>): State {
+  const tasks = { ...state.tasks };
+  for (const slug of running) {
+    const task = tasks[slug];
+    if (task !== undefined) tasks[slug] = { ...task, started: true };
+  }
+  return { ...state, tasks };
+}
+
 async function runExecutionReviewTurn(
   runtime: KernelRuntime,
   opts: ExecutionReviewTurnOptions,
@@ -81,13 +95,18 @@ async function runExecutionReviewTurn(
   const snapshot = await snapshotTurn(runtime, allPlans);
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const state = deriveForRuntime(runtime, tasks, records);
+  const state = withStarted(
+    deriveForRuntime(runtime, tasks, records),
+    opts.running,
+  );
   const holds = await checkHolds(runtime.store);
-  const waiting = waitingFollowUpSlugs(tasks, records, state);
-  const followUpSlugs = [
-    ...new Set([...waiting, ...(opts.followUpReviewSlugs ?? [])]),
-  ].sort();
-  const batch = techLeadConcernBatch(records, tasks, holds, undefined, state);
+  const followUpSlugs = [...waitingFollowUpSlugs(tasks, records, state)].sort();
+  const derived = deriveConcerns(records, {
+    tasks,
+    holds,
+    flows: runtime.configs.process.flows,
+  });
+  const concernIds = new Set(undecidedConcerns(derived).map(({ id }) => id));
   const queueDir = path.join(
     launchStepDir(
       opts.cwd,
@@ -101,7 +120,7 @@ async function runExecutionReviewTurn(
     tasks,
     state,
     holds,
-    flows: runtime.configs.process.flows,
+    derived,
   });
   const vars: Record<string, string> = {
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
@@ -124,7 +143,7 @@ async function runExecutionReviewTurn(
     queueDir,
     taskTexts: new Map(snapshot.tasks),
     state,
-    concernIds: batch.ids,
+    concernIds,
   };
   const launch = {
     step: TECH_LEAD_STEP,
@@ -173,7 +192,7 @@ async function runExecutionReviewTurn(
         step: TECH_LEAD_STEP,
         round: 1,
         planCheckOrigin: EXECUTION_REVIEW_ORIGIN,
-        shownConcerns: [...batch.ids],
+        shownConcerns: passedConcerns(derived).map(({ id }) => id),
         ...(followUpSlugs.length > 0
           ? { followUpReviewSlugs: followUpSlugs }
           : {}),

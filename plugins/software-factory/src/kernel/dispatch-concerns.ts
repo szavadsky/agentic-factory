@@ -192,7 +192,8 @@ function actionFillsCapacity(
   return true;
 }
 
-function canFillCapacity(
+/** Whether anything could start in a free slot now: nothing held, gated or waiting for approval counts. */
+export function canFillCapacity(
   state: DispatchState,
   snapshot: State,
   tasks: readonly TaskFile[],

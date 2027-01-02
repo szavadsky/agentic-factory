@@ -92,6 +92,27 @@ describe("task text expansion", () => {
     expect(bumped.body).not.toContain("The original design.");
   });
 
+  it("puts back the sections an edit left out as long as the task names their sources", () => {
+    const section = `## Concern ${CONCERN_ID}\n\n${CONCERN_TEXT}`;
+    const before = task("alpha", {
+      design: ["Design"],
+      concerns: [CONCERN_ID],
+      body: `Why: alpha.\n\n${DESIGN_HEADING}\n\nThe original design.\n\n${section}`,
+    });
+    const edited = (patch: Partial<typeof before>) =>
+      expandTask({
+        task: { ...before, body: "Why: sharper.", ...patch },
+        before,
+        plan: planWith("The revised design."),
+        concerns: new Map([[CONCERN_ID, CONCERN_TEXT]]),
+      }).body;
+    expect(edited({})).toBe(
+      `Why: sharper.\n\n${DESIGN_HEADING}\n\nThe original design.\n\n${section}`,
+    );
+    expect(edited({ concerns: [] })).not.toContain(CONCERN_TEXT);
+    expect(edited({ design: [] })).not.toContain("design");
+  });
+
   it("reports an unresolved selector only for a new or changed file", () => {
     const bad = task("alpha", {
       design: ["Ghost"],

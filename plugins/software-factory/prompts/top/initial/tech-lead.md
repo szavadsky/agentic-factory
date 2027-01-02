@@ -16,11 +16,11 @@ Read existing evidence only. Refer to current task slugs from `TD`; use a fresh 
 
 ## Dependencies
 
-A dep is satisfied when it, or a task continuing it through `base`, is `merged` or `finished`; a milestone when one member is and every other non-cancelled one too. `missing-dep` is for a dep nothing declares, or cancelled work with no continuation that can land. A parked dep without continuation is live work: name it under `cancel`.
+A dep is satisfied when it, or a task continuing it through `base`, is `merged` or `finished`; a milestone when one member is and so is every other that is neither cancelled nor deferred. `missing-dep` is for a dep nothing declares, or cancelled work with no continuation that can land. A parked dep without continuation is live work: name it under `cancel`.
 
 ## Concerns
 
-Judge each listed concern by id. For `cicd-escalation`, propose repair or quarantine within the design; escalate only a required change of direction.
+Judge each listed concern by id.
 
 ## Output
 

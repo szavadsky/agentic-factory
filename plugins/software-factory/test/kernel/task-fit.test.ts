@@ -57,6 +57,8 @@ describe("task fit", () => {
       task("sibling-running", { title: "Running sibling", milestone: "m1" }),
       task("sibling-waiting", { title: "Waiting sibling", milestone: "m1" }),
       task("sibling-done", { title: "Done sibling", milestone: "m1" }),
+      task("sibling-deferred", { milestone: "m1", deferred: "not now" }),
+      task("earlier-deferred", { milestone: "m0", deferred: "not now" }),
       task("sibling-parked", { title: "Parked sibling", milestone: "m1" }),
       task("sibling-cancelled", {
         title: "Cancelled sibling",
@@ -92,6 +94,7 @@ describe("task fit", () => {
     expect(text).toContain("- dep-running — Running dep (running)");
     expect(text).toContain("- m0 — milestone (merged)");
     expect(text).not.toContain("dep-cancelled");
+    expect(text).not.toContain("deferred");
     expect(text).toContain("- child-direct — Direct child (pending)");
     expect(text).toContain("- child-milestone — Milestone child (pending)");
     expect(text.match(/- child-both — Both child \(ready\)/g)).toHaveLength(1);

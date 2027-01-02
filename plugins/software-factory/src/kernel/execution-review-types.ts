@@ -1,6 +1,7 @@
 /** Public types of the tech lead's execution review turn and its delivery. */
 
 import type { StepCheck } from "./acceptance/types.js";
+import type { ConcernDerivation } from "./concern-disposition-types.js";
 import type { Hold } from "./mailbox/types.js";
 import type { OutageStop } from "./outage-retry-types.js";
 import type {
@@ -22,10 +23,8 @@ export interface ExecutionReviewDueInput {
   flows?: Readonly<Record<string, FlowDefinition>>;
   /** PM follow-ups that wait for his approval. */
   followUps: ReadonlySet<string>;
-  /** Slugs an active steer hold withholds. */
-  held?: Pick<ReadonlySet<string>, "has">;
-  /** Whether any task turn runs right now. */
-  running: boolean;
+  /** Nothing runs, and nothing but those follow-ups could start. */
+  idle: boolean;
 }
 
 export interface ExecutionReviewDue {
@@ -39,13 +38,14 @@ export interface ExecutionReviewBriefInput {
   tasks: readonly TaskFile[];
   state: Pick<State, "tasks">;
   holds?: readonly Hold[];
-  flows?: Readonly<Record<string, FlowDefinition>>;
+  derived: ConcernDerivation;
 }
 
 export interface ExecutionReviewTurnOptions {
   iteration: number;
   cwd: string;
-  followUpReviewSlugs?: readonly string[];
+  /** Tasks dispatch has admitted; their first record may not exist yet. */
+  running: ReadonlySet<string>;
 }
 
 export interface ExecutionReviewTurnResult {

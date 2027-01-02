@@ -1,8 +1,6 @@
 /** Validate and resolve an execution review's delivered files and outcome. */
 
 import type { StepEnv } from "./acceptance/types.js";
-import { openTask } from "./derive.js";
-import { milestoneMembers } from "./derive/shared.js";
 import {
   buildItems,
   expandItem,
@@ -21,7 +19,7 @@ import {
   graphFindingsOf,
   introducedFindings,
 } from "./pm/reconcile.js";
-import type { ExecutionReview, Outcome, State, TaskFile } from "./types.js";
+import type { ExecutionReview, Outcome, State } from "./types.js";
 import { normalizeSlug } from "./types.js";
 
 type ReviewConcern = ExecutionReview["concerns"][number];
@@ -36,24 +34,14 @@ function finding(text: string): string {
   return `${PREFIX}${text}`;
 }
 
-function cancelWaiters(
-  tasks: readonly TaskFile[],
-  target: string,
-  state: Pick<State, "tasks">,
-): string[] {
-  const members = milestoneMembers(tasks);
-  return tasks
-    .filter((task) => {
-      if (task.slug === target) return false;
-      if (!openTask(state.tasks[task.slug])) return false;
-      if (task.deferred !== undefined) return false;
-      return (
-        task.deps.includes(target) ||
-        task.deps.some((dep) => members.get(dep)?.includes(target) === true)
-      );
-    })
-    .map((task) => task.slug)
-    .sort();
+/** The live state with the accepted cancellations carried out. */
+function withCancels(state: State, cancels: readonly ReviewItem[]): State {
+  const tasks = { ...state.tasks };
+  for (const { slug } of cancels) {
+    const task = tasks[slug];
+    if (task !== undefined) tasks[slug] = { ...task, status: "cancelled" };
+  }
+  return { ...state, tasks };
 }
 
 async function validateItems(
@@ -80,6 +68,31 @@ async function validateItems(
 
 function acceptedItems(items: Iterable<ReviewItem>): ReviewItem[] {
   return [...items].filter((item) => !item.rejected && item.text !== undefined);
+}
+
+function acceptedCancels(items: Iterable<ReviewItem>): ReviewItem[] {
+  return [...items].filter((item) => !item.rejected && item.text === undefined);
+}
+
+/** Takes back the cancellations an open task cannot do without; false when none is to blame. */
+function rejectCancels(
+  cancels: readonly ReviewItem[],
+  introduced: readonly string[],
+  addFinding: (text: string) => void,
+): boolean {
+  let rejected = false;
+  for (const item of cancels) {
+    const broken = introduced.filter((text) =>
+      [item.slug, item.before?.milestone].some(
+        (name) => name !== undefined && text.includes(`"${name}"`),
+      ),
+    );
+    if (broken.length === 0) continue;
+    item.rejected = true;
+    rejected = true;
+    addFinding(`cannot cancel "${item.slug}": ${broken.join("; ")}`);
+  }
+  return rejected;
 }
 
 function overlayTexts(
@@ -137,9 +150,15 @@ async function settleGraph(
   );
   for (;;) {
     const texts = overlayTexts(liveTexts, items.values());
-    const graph = await graphFindingsOf(env, check.state, texts);
+    const cancels = acceptedCancels(items.values());
+    const graph = await graphFindingsOf(
+      env,
+      withCancels(check.state, cancels),
+      texts,
+    );
     const introduced = introducedFindings(graph.findings, baseline);
     if (introduced.length === 0) break;
+    if (rejectCancels(cancels, introduced, addFinding)) continue;
     const candidates = acceptedItems(items.values());
     if (candidates.length === 0) break;
     const partition = partitionItemRejections({
@@ -153,28 +172,10 @@ async function settleGraph(
   }
 }
 
-function rejectImpossibleCancels(
-  check: ReviewCheck,
-  items: Iterable<ReviewItem>,
-  finalTasks: readonly TaskFile[],
-  addFinding: (text: string) => void,
-): void {
-  for (const item of items) {
-    if (item.rejected || item.text !== undefined) continue;
-    if (item.decision?.decision !== "cancel") continue;
-    const waiters = cancelWaiters(finalTasks, item.slug, check.state);
-    if (waiters.length === 0) continue;
-    item.rejected = true;
-    addFinding(
-      `cannot cancel "${item.slug}": open task(s) ${waiters.join(", ")} wait for it`,
-    );
-  }
-}
-
 function concernProblem(
   entry: ReviewConcern,
   check: ReviewCheck,
-  acceptedSlugs: ReadonlySet<string>,
+  accepted: ReadonlyMap<string, ReviewItem>,
 ): string | undefined {
   if (!check.concernIds.has(entry.id))
     return `concern id "${entry.id}" is not in the brief's concern list; name an id from the brief's list`;
@@ -183,33 +184,36 @@ function concernProblem(
     return `concern ${entry.id} action ${entry.action} takes no slug; drop "${normalizeSlug(entry.slug)}"`;
   }
   const slug = entry.slug ? normalizeSlug(entry.slug) : undefined;
-  if (slug === undefined || !acceptedSlugs.has(slug))
+  const task = slug === undefined ? undefined : accepted.get(slug)?.task;
+  if (task === undefined)
     return `concern ${entry.id} action task names "${entry.slug ?? ""}", which is not a delivered task file`;
+  if (!task.concerns?.includes(entry.id))
+    return `concern ${entry.id} goes into task "${slug}", which does not cite it; add the id to the task's concerns`;
   return undefined;
 }
 
 function validateConcerns(
   review: ExecutionReview,
   check: ReviewCheck,
-  acceptedSlugs: ReadonlySet<string>,
+  accepted: ReadonlyMap<string, ReviewItem>,
   addFinding: (text: string) => void,
 ): number[] {
   const seen = new Set<string>();
-  const accepted: number[] = [];
+  const kept: number[] = [];
   for (const [index, entry] of review.concerns.entries()) {
     if (seen.has(entry.id)) {
       addFinding(`concern ${entry.id} is named twice; one entry per concern`);
       continue;
     }
     seen.add(entry.id);
-    const problem = concernProblem(entry, check, acceptedSlugs);
+    const problem = concernProblem(entry, check, accepted);
     if (problem !== undefined) {
       addFinding(problem);
       continue;
     }
-    accepted.push(index);
+    kept.push(index);
   }
-  return accepted;
+  return kept;
 }
 
 function acceptedDecisions(items: Iterable<ReviewItem>): ReviewDecision[] {
@@ -237,10 +241,8 @@ function acceptedFiles(items: Iterable<ReviewItem>): Map<string, string> {
 export async function resolveExecutionReview(
   env: StepEnv,
   check: ReviewCheck,
-  review: ExecutionReview | undefined,
+  review: ExecutionReview,
 ): Promise<ExecutionReviewResolution> {
-  if (review === undefined)
-    return { files: new Map(), decisions: [], concerns: [], findings: [] };
   const liveTexts = check.taskTexts;
   const items = buildItems(env, check, review);
   const findings: string[] = [];
@@ -250,17 +252,11 @@ export async function resolveExecutionReview(
   };
   await validateItems(env, check, items, liveTexts, addFinding);
   await settleGraph(env, check, liveTexts, items, addFinding);
-  const finalGraph = await graphFindingsOf(
-    env,
-    check.state,
-    overlayTexts(liveTexts, items.values()),
-  );
-  rejectImpossibleCancels(check, items.values(), finalGraph.tasks, addFinding);
   const files = acceptedFiles(items.values());
   const acceptedConcerns = validateConcerns(
     review,
     check,
-    new Set(files.keys()),
+    new Map(acceptedItems(items.values()).map((item) => [item.slug, item])),
     addFinding,
   );
   return {
@@ -276,18 +272,26 @@ export async function resolveExecutionReview(
 export async function executionReviewFindings(
   env: StepEnv,
   check: ReviewCheck,
-  review: ExecutionReview | undefined,
+  outcome: Outcome | undefined,
 ): Promise<string[]> {
+  if (outcome?.status !== "done") return [];
+  const review = outcome.executionReview;
+  if (review === undefined)
+    return [
+      finding(
+        "the outcome carries no executionReview; when nothing changes, give empty lists and consult none",
+      ),
+    ];
   return (await resolveExecutionReview(env, check, review)).findings;
 }
 
 /** Findings on the delivered task files before an outcome decides on them. */
-export function queuedTaskFindings(
+export async function queuedTaskFindings(
   env: StepEnv,
   check: ReviewCheck,
 ): Promise<string[]> {
   const slugs = [...readDeliveredFiles(check.queueDir).keys()];
-  return executionReviewFindings(env, check, {
+  const { findings } = await resolveExecutionReview(env, check, {
     decisions: slugs.map((slug) => ({
       slug,
       decision: check.taskTexts.has(slug) ? "change" : "add",
@@ -296,6 +300,7 @@ export function queuedTaskFindings(
     concerns: [],
     consult: "none",
   });
+  return findings;
 }
 
 export function acceptedExecutionReviewOutcome(

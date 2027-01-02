@@ -1,7 +1,7 @@
 /** Records of the tech lead's execution reviews: which ran, what they cancelled, what is left to apply. */
 
 import { isOutageStop } from "../harness/fallback.js";
-import { isCountedRecord } from "./cause.js";
+import { isInterrupted } from "./cause.js";
 import { EXECUTION_REVIEW_APPLY_STEP, TECH_LEAD_STEP } from "./steps.js";
 import type { PlanCheckOrigin, StepRecord } from "./types.js";
 import { normalizeSlug } from "./types.js";
@@ -52,7 +52,7 @@ export function unappliedReview(
   return applied ? undefined : review;
 }
 
-/** His last look: the newest ended review, run or not run, or architect turn. */
+/** His last look: the newest review, run or not run, or architect turn that was not cut off. */
 export function lastLook(
   records: readonly StepRecord[],
 ): StepRecord | undefined {
@@ -60,8 +60,9 @@ export function lastLook(
     (record) =>
       record.actor === "agent" &&
       record.endedAt !== undefined &&
+      !isInterrupted(record) &&
       (isExecutionReviewRecord(record) ||
-        ((record.step === "architect" || record.step === "subarchitect") &&
-          isCountedRecord(record))),
+        record.step === "architect" ||
+        record.step === "subarchitect"),
   );
 }

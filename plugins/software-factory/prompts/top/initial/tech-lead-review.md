@@ -11,7 +11,9 @@ Review the execution of the plans `PA` and set its course toward a solid result.
 - **Queue:** one result per task, type by deliverable and the review it needs, tier by difficulty, needs in `deps`, preferences in `order`. Alter what the evidence speaks against. Where several tasks meet, consider a review of the integrated result.
 - **Direction:** what depends on the architect goes on hold, and with it what waits for it.
 
-The architect's own task bullets keep their cut; order them or put them on hold.
+The architect's own task bullets keep their cut; order them or put them on hold. Deferring is his alone: propose it in `onHold`.
+
+A task that waits for your approval starts when you leave it as it is.
 
 {% include 'pm/task-file' %}
 
@@ -27,7 +29,7 @@ A new file carries `source: "tech-lead: IT"`. Validate each with `V <file>`.
 
 ## This turn
 
-- what ended since your last look, the queue, the concerns passed to you: XR
+- what ended since your last look, the queue, the open concerns: XR
 - intent: IN; checkout: WT; tasks: TD
 - task types: TT; tiers: TR
 

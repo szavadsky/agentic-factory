@@ -62,6 +62,16 @@ function newLayoutPlanBullets(): void {
       expect(accepted.out).toContain(": valid");
     }),
   );
+  it(
+    "reads the step of an older plancheck record under its current name",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1", "plancheck");
+      const result = await runValidate(
+        writeFile(root, `${record}/outcome.yaml`, ALPHA),
+      );
+      expect(result.code).toBe(0);
+    }),
+  );
 }
 
 function stepOutcomePath(): void {

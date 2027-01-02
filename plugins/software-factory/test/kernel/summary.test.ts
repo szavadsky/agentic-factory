@@ -8,6 +8,7 @@ import { postSteer } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { reviewOutcome, reviewRecord } from "./execution-review-helpers.js";
 import { cause, rec, script, task } from "./helpers.js";
 
 describe("iteration summary", () => {
@@ -286,7 +287,12 @@ function registerIterationSummaryPart4(): void {
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
-      const tasks = [task("parked1"), task("pending1")];
+      const tasks = [
+        task("parked1"),
+        task("pending1"),
+        task("later1", { deferred: "not now" }),
+        task("dropped1"),
+      ];
       const records = [
         script(1, {
           slug: "parked1",
@@ -310,6 +316,15 @@ function registerIterationSummaryPart4(): void {
             verdict: "approve",
           },
         }),
+        reviewRecord(3, {
+          outcome: reviewOutcome({
+            decisions: [
+              { slug: "dropped1", decision: "cancel", reason: "unneeded" },
+            ],
+            concerns: [],
+            consult: "none",
+          }),
+        }),
       ];
       const state = derive(tasks, records);
       await writeIterationSummary(store, {
@@ -322,6 +337,7 @@ function registerIterationSummaryPart4(): void {
         path.join(store.goalDir, "iterations/1/summary.md"),
         "utf8",
       );
+      expect(text).toMatch(/cancelled[^\n]*dropped1/);
       const distance = text.slice(
         text.indexOf("## Distance"),
         text.indexOf("## Architect"),

@@ -146,8 +146,9 @@ export function taskFitText(
   tasks: readonly TaskFile[],
   states: Readonly<Record<string, TaskState>>,
 ): string {
-  const bySlug = new Map(tasks.map((item) => [item.slug, item]));
-  const members = milestoneMembers(tasks);
+  const planned = tasks.filter((item) => item.deferred === undefined);
+  const bySlug = new Map(planned.map((item) => [item.slug, item]));
+  const members = milestoneMembers(planned);
   const status = (slug: string): TaskStatus => statusOf(states, slug);
   const milestone = task.milestone;
   const throughMilestone =
@@ -158,7 +159,7 @@ export function taskFitText(
     listSection("Builds on", buildsOnLines(task, bySlug, members, status)),
     listSection(
       "Waits for it",
-      waitsForItLines(task, tasks, throughMilestone, status),
+      waitsForItLines(task, planned, throughMilestone, status),
     ),
     listSection(
       milestone !== undefined ? `Beside it in ${milestone}` : "Beside it",

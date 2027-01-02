@@ -6,11 +6,17 @@
  */
 
 import { CICD_ESCALATION_STEP } from "./cicd-repair-types.js";
-import type { DerivedConcern } from "./concern-disposition-types.js";
+import type {
+  ConcernDerivation,
+  DerivedConcern,
+} from "./concern-disposition-types.js";
 import { deriveConcerns } from "./concern-dispositions.js";
-import { resolveConcernRef } from "./concern-identities.js";
 import { milestoneMembers, openTask } from "./derive/shared.js";
-import { lastLook } from "./execution-review-records.js";
+import { heldWork, passedConcerns } from "./execution-review-concerns.js";
+import {
+  isExecutionReviewRecord,
+  lastLook,
+} from "./execution-review-records.js";
 import type {
   ExecutionReviewDue,
   ExecutionReviewDueInput,
@@ -18,34 +24,42 @@ import type {
 import { blockingRaisers } from "./pm/holds.js";
 import type { StepRecord } from "./types.js";
 
-type Derived = ReturnType<typeof deriveConcerns>;
-
 /**
  * Concerns passed to him since his last look. One that look already showed him
  * waits for the next, so an item he left open never calls him by itself.
  */
-function waitingConcerns(
+function unseenConcerns(
   look: StepRecord | undefined,
-  derived: Derived,
+  derived: ConcernDerivation,
 ): DerivedConcern[] {
   const shown = new Set(look?.shownConcerns);
-  return [...derived.concerns.values()].filter((concern) => {
-    const disposition = derived.dispositions.get(concern.id);
-    // The PM's forward and block holds read `architect` without a reason.
-    const his =
-      disposition?.kind === "tech-lead" ||
-      (disposition?.kind === "architect" && disposition.reason === undefined);
-    const seen = shown.has(concern.id) && concern.lastSeq <= (look?.seq ?? 0);
-    return his && !seen && concern.open !== false && concern.kind !== "debt";
-  });
+  return passedConcerns(derived).filter(
+    ({ id, lastSeq }) => !shown.has(id) || lastSeq > (look?.seq ?? 0),
+  );
+}
+
+/** Whether the PM derived tasks from a plan an architect has just written. */
+function plannedSince(
+  look: StepRecord | undefined,
+  since: readonly StepRecord[],
+): boolean {
+  return (
+    look !== undefined &&
+    !isExecutionReviewRecord(look) &&
+    look.launchReason !== "consult" &&
+    since.some(
+      ({ actor, outcome, step }) =>
+        actor === "agent" && step === "pm" && outcome?.status === "done",
+    )
+  );
 }
 
 /** The weighted events since his last look. */
 function scoreSince(
   look: StepRecord | undefined,
   { config, records, state, tasks }: ExecutionReviewDueInput,
-  derived: Derived,
-  waiting: readonly DerivedConcern[],
+  derived: ConcernDerivation,
+  unseen: readonly DerivedConcern[],
 ): number {
   if (!config?.at) return 0;
   const from = look?.seq ?? 0;
@@ -70,39 +84,28 @@ function scoreSince(
       concern.kind === "upscope" &&
       concern.open !== false &&
       concern.lastSeq > from &&
-      !waiting.includes(concern),
+      !unseen.includes(concern),
   );
-  const planned =
-    look?.step === "architect" &&
-    look.launchReason !== "consult" &&
-    since.some(
-      ({ actor, outcome, step }) =>
-        actor === "agent" && step === "pm" && outcome?.status === "done",
-    );
   return (
     landed.length * config.ended +
     parked.length * config.parked +
-    (waiting.length + upscopes.length) * config.raised +
+    (unseen.length + upscopes.length) * config.raised +
     milestones.length * config.milestone +
-    (planned ? config.derived : 0)
+    (plannedSince(look, since) ? config.derived : 0)
   );
 }
 
-/** Waiting items that hold other work up: by the PM's own mark, or a task others wait for. */
+/** Waiting items that hold other work up: by the PM's mark, or a task others wait for. */
 function blockers(
-  { followUps, holds = [], state }: ExecutionReviewDueInput,
-  derived: Derived,
-  concerns: readonly DerivedConcern[],
+  { followUps, holds, state }: ExecutionReviewDueInput,
+  derived: ConcernDerivation,
+  unseen: readonly DerivedConcern[],
 ): string[] {
-  const marked = new Set(
-    holds
-      .filter((hold) => !hold.closed && (hold.goal || hold.slugs.length > 0))
-      .flatMap((hold) => resolveConcernRef(derived.aliases, hold.steer)),
-  );
+  const marked = heldWork(derived, holds);
   const waitedFor = blockingRaisers(state);
   return [
     ...[...followUps].filter((slug) => waitedFor.has(slug)),
-    ...concerns
+    ...unseen
       .filter(
         ({ id, raisers }) =>
           marked.has(id) ||
@@ -112,40 +115,20 @@ function blockers(
   ];
 }
 
-/** Whether a task runs, or could start without him. */
-function otherWorkLeft({
-  followUps,
-  held,
-  running,
-  state,
-  tasks,
-}: ExecutionReviewDueInput): boolean {
-  return (
-    running ||
-    tasks.some(
-      ({ promote, slug }) =>
-        state.tasks[slug]?.status === "ready" &&
-        promote !== true &&
-        !followUps.has(slug) &&
-        !held?.has(slug),
-    )
-  );
-}
-
 /** The score since his last look and, when his review is due, why. */
 export function executionReviewDue(
   input: ExecutionReviewDueInput,
 ): ExecutionReviewDue {
-  const { config, flows, followUps, holds, records, tasks } = input;
+  const { config, flows, followUps, holds, idle, records, tasks } = input;
   const look = lastLook(records);
   const derived = deriveConcerns(records, { tasks, holds, flows });
-  const concerns = waitingConcerns(look, derived);
-  const score = scoreSince(look, input, derived, concerns);
+  const unseen = unseenConcerns(look, derived);
+  const score = scoreSince(look, input, derived, unseen);
   if (config?.at && score >= config.at)
     return { score, cause: `score ${score} of ${config.at}` };
-  const blocking = blockers(input, derived, concerns);
+  const blocking = blockers(input, derived, unseen);
   if (blocking.length > 0)
     return { score, cause: `${blocking.join(", ")} holds other work up` };
-  if (followUps.size === 0 || otherWorkLeft(input)) return { score };
+  if (!idle || followUps.size === 0) return { score };
   return { score, cause: `nothing can start but ${[...followUps].join(", ")}` };
 }

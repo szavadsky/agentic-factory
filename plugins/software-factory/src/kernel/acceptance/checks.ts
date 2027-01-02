@@ -64,7 +64,7 @@ async function stepFindings(
     case "concern-dismissals":
       return concernDismissalFindings(outcome, check.concernIds);
     case "execution-review":
-      return executionReviewFindings(env, check, outcome?.executionReview);
+      return executionReviewFindings(env, check, outcome);
   }
 }
 

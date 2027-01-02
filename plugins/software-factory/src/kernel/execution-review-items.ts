@@ -104,6 +104,8 @@ function notChangeable(
   check: ReviewCheck,
 ): string | undefined {
   const at = check.state.tasks[slug];
+  if (task.deferred !== undefined)
+    return `task "${slug}" is deferred; only the architect brings it back or retires it`;
   if (task.type === CICD_REPAIR_TYPE)
     return `task "${slug}" is kernel-owned; the tech lead changes only tasks it does not own`;
   if (at?.started === true || at?.status === "running")
@@ -150,8 +152,6 @@ function newTaskProblem(
 ): string | undefined {
   if (check.state.tasks[item.slug] !== undefined)
     return `new task "${item.slug}" reuses a slug that already names a task; a new task needs a fresh slug`;
-  if (item.task?.type === CICD_REPAIR_TYPE)
-    return `new task "${item.slug}" may not use the kernel-owned type ${CICD_REPAIR_TYPE}`;
   if (item.task?.source !== `tech-lead: ${check.iteration}`)
     return `new task "${item.slug}" must carry source "tech-lead: ${check.iteration}"`;
   if (item.decision?.decision !== "add")
@@ -172,6 +172,10 @@ export function itemProblem(
     return `task "${item.slug}" has more than one decision; one decision per delivered task`;
   const cancel = cancelProblem(item, check);
   if (cancel !== undefined || item.text === undefined) return cancel;
+  if (item.task?.type === CICD_REPAIR_TYPE)
+    return `task "${item.slug}" may not use the kernel-owned type ${CICD_REPAIR_TYPE}`;
+  if (item.task?.deferred !== undefined)
+    return `task "${item.slug}" sets deferred, which only the architect does; propose it in onHold`;
   if (liveTexts.has(item.slug)) return existingTaskProblem(item, check);
   return newTaskProblem(item, check);
 }

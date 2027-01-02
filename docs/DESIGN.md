@@ -30,7 +30,7 @@ Serves `[[ExecutionReview]]`, `[[TechLead]]`, `[[FollowUpReview]]`, `[[TaskInCon
     milestone: 5   # the last task of a milestone ended
     derived: 0     # the PM derived tasks from a new plan; set it to `at` for a look before they start
   ```
-  Without the score he is called at once for a concern or follow-up that holds other work up, and when nothing but follow-ups he has to approve could start. A concern that is all that is left needs no review: the wave ends, and his plan check decides it.
+  Without the score he is called at once for a concern or follow-up that holds other work up, and when nothing but follow-ups he has to approve could start. A review cut off by a crash or a stop is no look: he is called again. A concern that is all that is left needs no review: the wave ends, and his plan check decides it.
 - [[TaskFileIsTheDecision]] What the tech lead decides about a task stands in the task file: cut, type, tier, `deps`, `order`, `onHold`. So does the architect's `deferred`, which the PM carries over from the plan. Readiness is computed once from files and records, so dispatch, boundary, status and dashboard agree. A milestone counts a deferred task like a cancelled one; nothing may wait for a deferred task. His outcome carries the reasons, the cancellations, the decisions on concerns and the call for the architect.
 - [[DeliveredThenApplied]] The review turn is read-only on the live files. Changed and new task files are part of what it delivers: the kernel validates them against the current graph, seals them with the record and then applies them. A crash before acceptance leaves nothing behind; a crash after it is finished from the record. The review takes its turn with the PM's, one author at a time.
 - [[ExpandedOnCreation]] A task names its sources: plan headings, optionally with line ranges (`design`), and concern ids (`concerns`). The kernel copies their text into the task file when the task is created, and again only when these references or the task's revision change. So a later edit of the plan neither breaks nor silently changes a task; when the architect changes the passage, the PM amends the task. The tech lead or the PM adds a sentence or two only where the sources do not say why.
@@ -40,6 +40,9 @@ Serves `[[ExecutionReview]]`, `[[TechLead]]`, `[[FollowUpReview]]`, `[[TaskInCon
 Not implemented yet:
 
 - [[OneTechLeadTurn]] The plan check still reports follow-ups and the PM writes them. It should deliver tasks the way the execution review does; the PM's plan-check route then goes.
+- [[RemarkablesCondensed]] The iteration summary lists every remarkable as written. The PM should condense them to a few lines; the full list stays in the history.
+- [[DeferredInClosingReport]] A deferred task is named in the iteration summaries. The closing report should name it too, once there is one (see `[[ClosingReport]]`).
+- [[OverrideOnDashboard]] The owner overrides a decision on a concern with a steer. The dashboard shows the decisions but cannot change them yet.
 - [[BriefConsultInSaga]] In a saga every call opens the full flow. A brief one would have to go to the architect who owns the epic (see `[[SagaEscalationChain]]`).
 
 ### Merge

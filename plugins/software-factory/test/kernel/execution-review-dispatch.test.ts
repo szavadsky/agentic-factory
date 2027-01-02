@@ -19,6 +19,7 @@ import {
 import { EXECUTION_REVIEW_ORIGIN } from "../../src/kernel/execution-review-records.js";
 import { runExecutionReview } from "../../src/kernel/execution-review-turn.js";
 import { reviewFenceAllows } from "../../src/kernel/dispatch-admit.js";
+import { updateReviewDue } from "../../src/kernel/dispatch-execution-review.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { waitingFollowUpSlugs } from "../../src/kernel/follow-up-review.js";
 import {
@@ -27,7 +28,7 @@ import {
 } from "../../src/kernel/steps.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import type { Outcome, TaskFile } from "../../src/kernel/types.js";
-import { deferred, task, within } from "./helpers.js";
+import { deferred, task, waveDispatchState, within } from "./helpers.js";
 import { folderOf } from "./launch-folder-helpers.js";
 import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
@@ -267,6 +268,7 @@ describe("execution review in dispatch", () => {
       },
     );
     await writeTask(runtime, task("base"));
+    await writeTask(runtime, task("admitted", { title: "before" }));
     let techLeadCalls = 0;
     const selfChecks: string[] = [];
     const reviewHandler: Parameters<FakeHarness["script"]>[0] = async (
@@ -294,13 +296,19 @@ describe("execution review in dispatch", () => {
         renderTaskFile(task("started", { title: "tampered" })),
         "utf8",
       );
-      ctx.writeOutcome(reviewOutcome(["ok", "started"]));
+      fs.writeFileSync(
+        path.join(queue, "admitted.md"),
+        renderTaskFile(task("admitted", { title: "tampered" })),
+        "utf8",
+      );
+      ctx.writeOutcome(reviewOutcome(["ok", "started", "admitted"]));
       return fakeTurnResult(req);
     };
     harness.script(reviewHandler, { when: whenTurn({ step: TECH_LEAD_STEP }) });
     const turn = await runExecutionReview(runtime, {
       iteration: 1,
       cwd: runtime.paths.goalCheckout,
+      running: new Set(["admitted"]),
     });
     expect(turn.outcome?.status).toBe("done");
     expect(techLeadCalls).toBe(2);
@@ -309,7 +317,9 @@ describe("execution review in dispatch", () => {
     expect(turn.outcome?.executionReview?.decisions.map((d) => d.slug)).toEqual(
       ["ok"],
     );
-    expect(turn.record.repairFindings?.join("\n")).toContain("started");
+    const repairs = turn.record.repairFindings?.join("\n");
+    expect(repairs).toContain('task "started" has started');
+    expect(repairs).toContain('task "admitted" has started');
     expect(turn.record.advisories?.join("\n")).toContain("dropped:");
     expect((await runtime.store.readTask("ok"))?.title).toBe("old");
     expect((await runtime.store.readTask("started"))?.title).toBe("before");
@@ -325,6 +335,39 @@ describe("execution review in dispatch", () => {
     expect(await applyPendingExecutionReview(runtime)).toBe(true);
     expect((await runtime.store.readTask("ok"))?.title).toBe("new");
     expect((await runtime.store.readTask("started"))?.title).toBe("before");
+  });
+
+  it("calls him when all other ready work is gated, not while some could start", async () => {
+    const setup = setupFlowRepo({ aliases: ALIASES });
+    repos.push(setup);
+    const runtime = await makeRuntime(setup.repo, setup.goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+    const gate = recordedConcernId({ kind: "risk", text: "ci is red" });
+    const tasks = [
+      task("fix", { source: "concern: 1", concerns: [gate] }),
+      task("dev", { type: "development" }),
+    ];
+    for (const item of tasks) await writeTask(runtime, item);
+    const state = waveDispatchState(runtime);
+    const called = (...gates: string[]) => {
+      updateReviewDue(
+        state,
+        {
+          snapshot: derive(tasks, [], runtime.configs.process.flows),
+          tasks,
+          recordsBefore: [],
+        },
+        {
+          slugs: new Map(),
+          gates: new Set(gates),
+          followUps: new Set(["fix"]),
+        },
+      );
+      return state.reviewDue;
+    };
+    expect(called()).toBeUndefined();
+    expect(called(gate)).toContain("fix");
   });
 
   it("applies a sealed accepted review on the next pass once, and a review is no plan-check round", async () => {
