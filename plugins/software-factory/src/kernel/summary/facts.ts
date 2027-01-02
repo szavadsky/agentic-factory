@@ -37,6 +37,10 @@ export function summaryTaskFacts(
     finished,
     parkedByKind,
     pending: view.groups.pending.map((task) => task.slug),
+    deferred: Object.entries(state.tasks)
+      .filter(([, task]) => task.deferred !== undefined)
+      .map(([slug]) => slug)
+      .sort(),
     parks: view.groups.parked.map((task) => task.slug),
     cancelled: landed("cancel"),
     open: view.distance.openDebt,

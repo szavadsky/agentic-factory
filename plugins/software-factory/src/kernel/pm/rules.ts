@@ -14,12 +14,6 @@ const CONCERN_MODES: readonly PmTurnMode[] = ["concerns", "stall-concerns"];
 
 const CONCERN_ONLY_MODES: readonly PmTurnMode[] = ["concerns"];
 
-const FOLD_MODES: readonly PmTurnMode[] = [
-  "concerns",
-  "stall-concerns",
-  "plan-check",
-];
-
 const PLAN_CHECK_MODES: readonly PmTurnMode[] = ["plan-check"];
 
 export const PM_RULES = [
@@ -76,11 +70,6 @@ export const PM_RULES = [
     id: "concern-key",
     modes: CONCERN_MODES,
     text: "Every concern key a task gains names a listed open concern or debt id.",
-  },
-  {
-    id: "fold-brief",
-    modes: FOLD_MODES,
-    text: "A folded or cited concern's brief carries the concern text with the validity ask.",
   },
   {
     id: "fold-only",

@@ -8,7 +8,7 @@ import {
   milestoneMembers,
   OPEN_TASK_STATUSES,
 } from "./derive/shared.js";
-import type { TaskFile, TaskStatus } from "./types.js";
+import type { State, TaskFile, TaskStatus } from "./types.js";
 
 /**
  * Whether a status's dependency edges still matter: merged, finished and
@@ -16,6 +16,28 @@ import type { TaskFile, TaskStatus } from "./types.js";
  */
 function isOpen(status: TaskStatus | undefined): boolean {
   return status === undefined || OPEN_TASK_STATUSES.has(status);
+}
+
+/** Slugs whose current file defers them: no hold, live and unstarted in the given state. */
+export function deferredSlugs(
+  tasks: readonly TaskFile[],
+  state?: Pick<State, "tasks">,
+): Set<string> {
+  const slugs = new Set<string>();
+  for (const task of tasks) {
+    if (task.deferred === undefined || task.onHold !== undefined) continue;
+    const derived = state?.tasks[task.slug];
+    if (
+      derived !== undefined &&
+      (derived.started === true ||
+        !isOpen(derived.status) ||
+        derived.status === "parked")
+    ) {
+      continue;
+    }
+    slugs.add(task.slug);
+  }
+  return slugs;
 }
 
 /** The statuses a continuation chain has to reach for a dependency edge to live. */
@@ -218,6 +240,59 @@ export function deadDepFindings(
         status,
       );
       if (finding !== undefined) findings.push(finding);
+    }
+  }
+  return findings;
+}
+
+/**
+ * Dependency edges onto deferred work: a direct dep on a deferred task, or a
+ * milestone dep whose non-deferred members can neither proceed nor are already
+ * satisfied, so the deferred members are all that remains. Deferred tasks
+ * themselves are skipped, as their own deps are not the caller's concern.
+ */
+export function deferredDepFindings(
+  tasks: readonly TaskFile[],
+  status: ReadonlyMap<string, TaskStatus>,
+  deferred: ReadonlySet<string>,
+): string[] {
+  const continuations = baseContinuations(tasks);
+  const bySlug = new Set(tasks.map((task) => task.slug));
+  const milestones = milestoneMembers(tasks);
+  const findings: string[] = [];
+  for (const task of tasks) {
+    if (!isOpen(status.get(task.slug)) || deferred.has(task.slug)) continue;
+    for (const dep of task.deps) {
+      if (bySlug.has(dep)) {
+        if (deferred.has(dep)) {
+          findings.push(
+            `task "${task.slug}" depends on deferred task "${dep}"`,
+          );
+        }
+        continue;
+      }
+      const members = milestones.get(dep) ?? [];
+      const deferredMembers = members.filter((member) => deferred.has(member));
+      if (deferredMembers.length === 0) continue;
+      const otherMembers = members.filter((member) => !deferred.has(member));
+      if (
+        otherMembers.every(
+          (member) =>
+            !isOpen(status.get(member)) &&
+            !LANDED(status.get(member)) &&
+            !continuationReaches(
+              member,
+              continuations,
+              status,
+              LANDED,
+              task.slug,
+            ),
+        )
+      ) {
+        findings.push(
+          `task "${task.slug}" depends on milestone "${dep}", whose remaining members are deferred: ${deferredMembers.join(", ")}`,
+        );
+      }
     }
   }
   return findings;

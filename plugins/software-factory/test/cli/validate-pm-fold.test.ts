@@ -53,13 +53,7 @@ function gammaStartedRecord(root: string, seq = 6): void {
 }
 
 function gammaText(
-  opts: {
-    fold?: boolean;
-    withText?: boolean;
-    withAsk?: boolean;
-    edited?: boolean;
-    bogus?: boolean;
-  } = {},
+  opts: { fold?: boolean; edited?: boolean; bogus?: boolean } = {},
 ): string {
   const extra = opts.bogus
     ? `concerns:\n  - risk:boguskey`
@@ -69,9 +63,7 @@ function gammaText(
   const body = opts.edited ? "gamma now does extra work" : "gamma exists";
   const tail =
     opts.fold || opts.bogus
-      ? `\n\nFolded.${opts.withText === false ? "" : ` ${FOLD_TEXT}.`}${
-          opts.withAsk === false ? "" : ` ${FOLD_VALIDITY_ASK}.`
-        }`
+      ? `\n\nFolded. ${FOLD_TEXT}. ${FOLD_VALIDITY_ASK}.`
       : "";
   return taskText("gamma", 1, `${body}${tail}`, extra);
 }
@@ -143,31 +135,6 @@ describe("validate: PM fold preview", () => {
       const res = await runValidate(pmProposal(root, CONCERN_ONLY));
       expect(res.code).toBe(0);
       expect(res.out).toContain(": valid");
-    }),
-  );
-  it(
-    "rejects a concern-only fold missing the concern text or the validity ask",
-    withTmp(async (root) => {
-      foldGoal(root);
-      writeFile(
-        root,
-        "artifacts/demo/tasks/gamma.md",
-        gammaText({ fold: true, withText: false }),
-      );
-      const noText = await runValidate(pmProposal(root, CONCERN_ONLY));
-      expect(noText.code).toBe(1);
-      expect(noText.err).toContain("[pm/fold-brief]");
-      expect(noText.err).toContain("carries no concern text");
-
-      writeFile(
-        root,
-        "artifacts/demo/tasks/gamma.md",
-        gammaText({ fold: true, withAsk: false }),
-      );
-      const noAsk = await runValidate(pmProposal(root, CONCERN_ONLY));
-      expect(noAsk.code).toBe(1);
-      expect(noAsk.err).toContain("[pm/fold-brief]");
-      expect(noAsk.err).toContain("validity ask");
     }),
   );
   it(
@@ -296,27 +263,13 @@ describe("validate: PM fold preview", () => {
     }),
   );
   it(
-    "rejects a mixed leave whose fold misses the concern text",
-    withTmp(async (root) => {
-      foldGoal(root);
-      writeFile(
-        root,
-        "artifacts/demo/tasks/gamma.md",
-        gammaText({ fold: true, withText: false }),
-      );
-      const res = await runValidate(pmProposal(root, MIXED_LEAVE));
-      expect(res.code).toBe(1);
-      expect(res.err).toContain("[pm/fold-brief]");
-    }),
-  );
-  it(
     "passes corrected edits without preview side effects",
     withTmp(async (root) => {
       foldGoal(root);
       writeFile(
         root,
         "artifacts/demo/tasks/gamma.md",
-        gammaText({ fold: true, withText: false }),
+        gammaText({ fold: true, edited: true }),
       );
       const bad = await runValidate(pmProposal(root, CONCERN_ONLY));
       expect(bad.code).toBe(1);

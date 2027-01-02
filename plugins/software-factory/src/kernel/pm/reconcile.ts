@@ -27,7 +27,7 @@ import type {
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
 import * as taskWrites from "../task-writer.js";
-import { designTaskFiles } from "./design.js";
+import { expandTaskFiles } from "../task-expansion.js";
 import { planRestoreFindings } from "./plan-restore.js";
 import { pmRuleFinding } from "./rules.js";
 import type { PlanSnapshot, TurnSnapshot } from "./types.js";
@@ -184,7 +184,7 @@ async function reconcile(
   findings.push(
     ...(await deletedTaskFindings(runtime, opts.state, taskSnapshot, texts)),
   );
-  findings.push(...(await designTaskFiles(runtime, opts.state, taskSnapshot)));
+  findings.push(...(await expandTaskFiles(runtime, opts.state, taskSnapshot)));
   if (findings.length > 0) {
     await runtime.store.appendRecord(
       scriptMeta(opts.iteration, "pm-reconcile", { round: opts.round }),
@@ -363,7 +363,7 @@ export async function graphFindingsWithSlugs(
   } = parseTasks(texts, runtime.configs.process.taskTypes);
   findings.push(...parseFindings);
   const status = taskStatuses(opts.state);
-  findings.push(...validateTaskGraph(tasks, { status }));
+  findings.push(...validateTaskGraph(tasks, { status, state: opts.state }));
   findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
   findings.push(...(await milestoneFindings(runtime, tasks, status)));
   return { findings: [...new Set(findings)], findingSlugs, texts, tasks };
@@ -485,7 +485,7 @@ export async function reconcileTurn(
   );
   findings.push(...parseFindings);
   const status = taskStatuses(opts.state);
-  findings.push(...validateTaskGraph(tasks, { status }));
+  findings.push(...validateTaskGraph(tasks, { status, state: opts.state }));
   findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
   findings.push(...(await milestoneFindings(runtime, tasks, status)));
   return { findings, texts, tasks, parseFindings };

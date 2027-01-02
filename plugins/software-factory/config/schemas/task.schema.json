@@ -93,7 +93,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open; concerns turn only"
+      "description": "concern keys or debt ids this task comes from or owns; the kernel adds the text of a concern the file does not carry yet; an owned item leaves the architect pack while the task is open"
     },
     "source": {
       "default": "",
@@ -107,7 +107,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel extracts them; a selector resolving to nothing fails validation; never paraphrase the design"
+      "description": "selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel copies their text into the file when the task is created, and again only when a selector or `revision` changes; a selector resolving to nothing fails validation; never paraphrase the design"
     },
     "envNotes": {
       "type": "array",

@@ -1,7 +1,8 @@
 /**
  * The concern-fold protocol shared by the concerns turn and the plan-check
- * turn: the validity ask a folded task's brief carries, and the checks that
- * the brief carries each folded key's text with it.
+ * turn: the canonical fold section (heading plus validity ask) a folded
+ * task's brief carries, and the fold-only checks that a fold edit only adds
+ * concern keys and extends the brief.
  */
 
 import {
@@ -24,7 +25,22 @@ import { pmRuleFinding } from "./rules.js";
 export const FOLD_VALIDITY_ASK =
   "judge whether it is valid; address it or report it invalid with evidence";
 
-function collapseWhitespace(text: string): string {
+/**
+ * The canonical fold-section heading: an `##` heading naming a concern or debt
+ * (or debts), followed by a parenthetical noting the fold by the PM.
+ */
+export const FOLD_HEADING =
+  /^##\s+(?:Concern|Debt|Debts)\s+\S+.*\([^)]*by the PM;/;
+
+/**
+ * The canonical fold section a folded task's brief carries for a concern:
+ * its heading, the concern text, and the validity ask.
+ */
+export function concernFoldSection(id: string, text: string): string {
+  return `## Concern ${id} (folded by the PM; cited)\n\n${text.trim()}\n\n${FOLD_VALIDITY_ASK}`;
+}
+
+export function collapseWhitespace(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
@@ -60,43 +76,6 @@ export function concernTexts(
     }
   }
   return texts;
-}
-
-/**
- * Findings for a task that gains concern keys without carrying them: each
- * key's brief must hold the concern text with the validity ask, so the task
- * judges the concern it owns. Keys with no known text (debt ids) are skipped.
- */
-export function foldBriefFindings(
-  slug: string,
-  body: string,
-  gained: readonly string[],
-  texts: ReadonlyMap<string, string>,
-): string[] {
-  const known = gained.filter((key) => texts.has(key));
-  if (known.length === 0) return [];
-  const findings: string[] = [];
-  const brief = collapseWhitespace(body);
-  for (const key of known) {
-    const text = collapseWhitespace(texts.get(key) ?? "");
-    if (text && !brief.includes(text)) {
-      findings.push(
-        pmRuleFinding(
-          "fold-brief",
-          `task "${slug}" folds ${key} but its brief carries no concern text; carry the text with the validity ask`,
-        ),
-      );
-    }
-  }
-  if (!brief.includes(FOLD_VALIDITY_ASK)) {
-    findings.push(
-      pmRuleFinding(
-        "fold-brief",
-        `task "${slug}" folds a concern but its brief carries no validity ask ("${FOLD_VALIDITY_ASK}")`,
-      ),
-    );
-  }
-  return findings;
 }
 
 /**

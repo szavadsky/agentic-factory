@@ -3,7 +3,6 @@ import type {
   PlanCheckRouteEntry,
   TaskFile,
 } from "../../types.js";
-import { foldBriefFindings } from "../concern-fold.js";
 
 /** The slugs of a plan-check's `new` follow-ups: fresh tasks, not parked work. */
 export function newFollowUpSlugs(
@@ -17,14 +16,13 @@ export function newFollowUpSlugs(
 /**
  * A `new` follow-up continues as exactly the task it names: that slug, under
  * the follow-up's milestone, with no `base:` (it continues no park), citing
- * the follow-up's concern keys and carrying each text with the validity ask.
+ * the follow-up's concern keys.
  * A leave writes nothing.
  */
 export function newFollowUpWriteFindings(
   followUps: readonly PlanCheckFollowUp[],
   actionOf: ReadonlyMap<string, PlanCheckRouteEntry["action"]>,
   created: ReadonlyMap<string, TaskFile>,
-  citedTexts: ReadonlyMap<string, string> = new Map(),
 ): string[] {
   const findings: string[] = [];
   for (const item of followUps) {
@@ -52,7 +50,7 @@ export function newFollowUpWriteFindings(
       );
     }
     if (made) {
-      findings.push(...citedWriteFindings(item, made, citedTexts));
+      findings.push(...citedWriteFindings(item, made));
     }
   }
   return findings;
@@ -60,13 +58,9 @@ export function newFollowUpWriteFindings(
 
 /**
  * A continued `new` task carries the follow-up's cited concern keys in
- * `concerns:` and each text with the validity ask in its brief.
+ * `concerns:`.
  */
-function citedWriteFindings(
-  item: PlanCheckFollowUp,
-  made: TaskFile,
-  citedTexts: ReadonlyMap<string, string>,
-): string[] {
+function citedWriteFindings(item: PlanCheckFollowUp, made: TaskFile): string[] {
   const findings: string[] = [];
   const cited = item.concerns ?? [];
   for (const key of cited.filter(
@@ -76,6 +70,5 @@ function citedWriteFindings(
       `new task "${item.slug}" omits cited concern "${key}"; list the follow-up's concern keys in "concerns:"`,
     );
   }
-  findings.push(...foldBriefFindings(item.slug, made.body, cited, citedTexts));
   return findings;
 }
