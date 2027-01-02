@@ -6,6 +6,7 @@ import {
   LeaseAbortedError,
   LeaseTierOrderError,
   LeaseWaitTimeoutError,
+  tryAcquireLease,
 } from "../core/lease-store.js";
 import type {
   Lease,
@@ -13,11 +14,9 @@ import type {
 } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import { hasStopFile } from "./launch-bounds.js";
-import { AcquireAborted } from "../core/semaphores.js";
-import { type Release, TURN_SEMAPHORE_TIER } from "../core/semaphores-types.js";
+import { TURN_SEMAPHORE_TIER } from "../core/semaphores-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
 import { scriptSemaphoreNames } from "./semaphores.js";
-import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
 import type { TaskActionResult } from "./flow-types.js";
 import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import type { KernelRuntime } from "./types.js";
@@ -67,6 +66,13 @@ export function turnLeaseRequests(
   return requests;
 }
 
+export function turnLeaseNeeded(
+  runtime: KernelRuntime,
+  names: readonly string[],
+): boolean {
+  return turnLeaseRequests(runtime, names).length > 0;
+}
+
 /** Acquires the machine-wide lease for a turn's semaphores, if any. */
 export async function acquireTurnLease(
   runtime: KernelRuntime,
@@ -83,23 +89,63 @@ export async function acquireTurnLease(
       waitLimitMs: options.waitMs ?? TURN_LEASE_WAIT_MS,
     },
     {
-      writeLeaseFile: true,
+      writeLeaseFile: options.writeLeaseFile ?? true,
       onLeaseLost: (error) =>
         logger.warn(`[factory] ${error.message}; continuing work`),
       ...(options.signal !== undefined ? { signal: options.signal } : {}),
       ...(options.waitsPath !== undefined
         ? { waitsPath: options.waitsPath }
         : {}),
+      ...(options.heartbeatTtlMs !== undefined
+        ? { heartbeatTtlMs: options.heartbeatTtlMs }
+        : {}),
       ...(outerTokens.length > 0 ? { outerTokens: [...outerTokens] } : {}),
     },
   );
 }
 
+export async function tryAcquireTurnLease(
+  runtime: KernelRuntime,
+  names: readonly string[],
+  options: TurnLeaseOptions = {},
+): Promise<Lease | undefined> {
+  const requests = turnLeaseRequests(runtime, names);
+  if (requests.length === 0 || hasStopFile(runtime)) return undefined;
+  const outerTokens = currentLeaseTokens();
+  const lease = await tryAcquireLease(
+    {
+      semaphores: requests,
+      priority: resolveLeasePriority(options.priority),
+      waitLimitMs: options.waitMs ?? TURN_LEASE_WAIT_MS,
+    },
+    {
+      writeLeaseFile: options.writeLeaseFile ?? true,
+      onLeaseLost: (error) =>
+        logger.warn(`[factory] ${error.message}; continuing work`),
+      ...(options.signal !== undefined ? { signal: options.signal } : {}),
+      ...(options.waitsPath !== undefined
+        ? { waitsPath: options.waitsPath }
+        : {}),
+      ...(options.heartbeatTtlMs !== undefined
+        ? { heartbeatTtlMs: options.heartbeatTtlMs }
+        : {}),
+      ...(outerTokens.length > 0 ? { outerTokens: [...outerTokens] } : {}),
+    },
+  );
+  if (
+    lease !== undefined &&
+    (hasStopFile(runtime) || options.signal?.aborted)
+  ) {
+    lease.releaseSync();
+    return undefined;
+  }
+  return lease;
+}
+
 export function scriptAdmissionFailure(
   error: unknown,
 ): TaskActionResult | undefined {
-  if (error instanceof AcquireAborted || error instanceof LeaseAbortedError)
-    return { cancelled: true };
+  if (error instanceof LeaseAbortedError) return { cancelled: true };
   if (error instanceof LeaseWaitTimeoutError)
     return { infra: { cause: "lease-wait", details: error.message } };
   if (error instanceof LeaseTierOrderError)
@@ -109,31 +155,32 @@ export function scriptAdmissionFailure(
 
 export async function acquireScriptLease(
   runtime: KernelRuntime,
-  options: TurnLeaseOptions,
-  script?: Release,
-  notify?: () => void,
-): Promise<{ lease: Lease | undefined; release: Release }> {
-  const names = scriptSemaphoreNames(runtime.configs);
-  const local = script ?? (await acquireScriptSlot(runtime, options.signal));
-  try {
-    if (options.signal?.aborted) throw new AcquireAborted();
-    const lease = await acquireTurnLease(runtime, names, options);
-    if (options.signal?.aborted) {
-      lease?.releaseSync();
-      throw new AcquireAborted();
-    }
-    return {
-      lease,
-      release: () => {
-        try {
-          lease?.releaseSync();
-        } finally {
-          releaseSlot(local, notify);
-        }
-      },
-    };
-  } catch (error) {
-    releaseSlot(local, notify);
-    throw error;
+  options: TurnLeaseOptions = {},
+): Promise<Lease | undefined> {
+  const lease = await acquireTurnLease(
+    runtime,
+    scriptSemaphoreNames(runtime.configs),
+    options,
+  );
+  if (options.signal?.aborted) {
+    lease?.releaseSync();
+    throw new LeaseAbortedError();
   }
+  return lease;
+}
+
+export async function tryAcquireScriptLease(
+  runtime: KernelRuntime,
+  options: TurnLeaseOptions = {},
+): Promise<Lease | undefined> {
+  const lease = await tryAcquireTurnLease(
+    runtime,
+    scriptSemaphoreNames(runtime.configs),
+    options,
+  );
+  if (options.signal?.aborted) {
+    lease?.releaseSync();
+    return undefined;
+  }
+  return lease;
 }

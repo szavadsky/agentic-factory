@@ -1,4 +1,4 @@
-import type { Release } from "../core/semaphores-types.js";
+import type { Lease } from "../core/lease-store-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
@@ -71,8 +71,8 @@ interface StepDeps {
   tier?: AdmittedTier;
   /** The launch's drain controller, so an operator abort can leave the turn in flight. */
   signals?: DrainController;
-  /** Script slot dispatch admission already took for the pre-turn script phase. */
-  scriptRelease?: Release;
+  /** The script lease dispatch admission already took for the pre-turn phase. */
+  scriptLease?: Lease;
   /** Wakes dispatch when a mid-action slot release lets another task start. */
   notifySlot?: () => void;
   /** Admission gate for the agent slot; a closed or pending gate defers. */
@@ -430,7 +430,7 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     deps.runtime,
     deps.step.semaphores,
     deps.notifySlot,
-    deps.scriptRelease,
+    deps.scriptLease,
     deps.agentGate,
     deps.agentTicket,
     deps.agentLease,

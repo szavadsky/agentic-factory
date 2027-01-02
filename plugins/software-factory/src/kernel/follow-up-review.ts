@@ -82,6 +82,23 @@ export function resolveTaskConcernKinds(
 }
 
 /**
+ * The unique resolved concern ids for `task` when it is a first simple
+ * upscope: the PM marked it with `simpleUpscope: true`, it cites known
+ * `upscope` concern(s) only, and none of them is a second upscope in a
+ * chain. Returns `[]` otherwise.
+ */
+export function simpleUpscopeConcernIds(
+  task: Pick<TaskFile, "simpleUpscope" | "concerns">,
+  tasks: readonly TaskFile[],
+  records: readonly StepRecord[],
+): string[] {
+  if (task.simpleUpscope !== true) return [];
+  const info = resolveTaskConcernKinds(task, tasks, records);
+  if (!info.hasKnown || !info.allUpscope || info.anySecondUpscope) return [];
+  return [...new Set(info.resolvedIds)];
+}
+
+/**
  * True only when the PM marked `task` with `simpleUpscope: true`, it cites
  * known `upscope` concern(s) only, and none of them is a second upscope in a
  * chain.
@@ -91,9 +108,7 @@ export function isFirstSimpleUpscope(
   tasks: readonly TaskFile[],
   records: readonly StepRecord[],
 ): boolean {
-  if (task.simpleUpscope !== true) return false;
-  const info = resolveTaskConcernKinds(task, tasks, records);
-  return info.hasKnown && info.allUpscope && !info.anySecondUpscope;
+  return simpleUpscopeConcernIds(task, tasks, records).length > 0;
 }
 
 /**

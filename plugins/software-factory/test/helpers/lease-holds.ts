@@ -6,3 +6,10 @@ export function leaseHoldNames(dbPath: string): string[] {
     hold.semaphores.map((sem) => sem.name),
   );
 }
+
+/** Number of store holds at `dbPath` whose semaphores include `name`. */
+export function leaseHeldCount(dbPath: string, name: string): number {
+  return readLeaseStoreStatus({ dbPath }).holds.filter((hold) =>
+    hold.semaphores.some((sem) => sem.name === name),
+  ).length;
+}

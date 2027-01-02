@@ -30,6 +30,8 @@ import { headSha, integrationHead } from "./worktree.js";
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
 export async function buildVars(run: StepRun): Promise<void> {
   const { runtime, task, state, step, flow, ensured } = run;
+  const tasks =
+    task.simpleUpscope === true ? await runtime.store.listTasks() : undefined;
   const vars = promptVars(
     runtime,
     task,
@@ -40,6 +42,7 @@ export async function buildVars(run: StepRun): Promise<void> {
     state,
     step.id,
     ensured.repos,
+    tasks,
   );
   // A sibling-only resolve step has no primary conflict: the resolve vars
   // name the siblings' merges instead.

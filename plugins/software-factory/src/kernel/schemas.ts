@@ -146,6 +146,32 @@ export function kernelSchemaFileNames(): string[] {
 }
 
 /**
+ * The documents `writeKernelSchemas` writes, in write order: one
+ * `{ file, json }` entry per kernel schema, followed by one
+ * `outcome-<contract>` entry per narrowed outcome. `file` is the generated
+ * file name and `json` its serialized contents.
+ */
+export function kernelSchemaOutputs(
+  source: FieldDescriptionSource = defaultFieldDescriptions(),
+): Array<{ file: string; json: string }> {
+  const document = (file: string, schema: JsonNode) => ({
+    file,
+    json: `${JSON.stringify(schema, null, 2)}\n`,
+  });
+  return [
+    ...Object.entries(kernelSchemas).map(([name, exported]) =>
+      document(`${name}.schema.json`, exported(source)),
+    ),
+    ...Object.entries(NARROWED_OUTCOME_SCHEMAS).map(([contract, schema]) =>
+      document(
+        `outcome-${contract}.schema.json`,
+        fieldDescribedJsonSchema(schema, "outcome", source, "input"),
+      ),
+    ),
+  ];
+}
+
+/**
  * Writes one `<name>.schema.json` per kernel schema under `outDir` (created
  * when missing), followed by one `outcome-<contract>.schema.json` per
  * narrowed outcome, and returns the written paths in that order.
@@ -156,21 +182,9 @@ export function writeKernelSchemas(
 ): string[] {
   const dir = path.resolve(outDir);
   fs.mkdirSync(dir, { recursive: true });
-  const write = (name: string, schema: JsonNode): string => {
-    const file = path.join(dir, `${name}.schema.json`);
-    const json = `${JSON.stringify(schema, null, 2)}\n`;
-    fs.writeFileSync(file, json, "utf8");
+  return kernelSchemaOutputs(source).map((doc) => {
+    const file = path.join(dir, doc.file);
+    fs.writeFileSync(file, doc.json, "utf8");
     return file;
-  };
-  return [
-    ...Object.entries(kernelSchemas).map(([name, exported]) =>
-      write(name, exported(source)),
-    ),
-    ...Object.entries(NARROWED_OUTCOME_SCHEMAS).map(([contract, schema]) =>
-      write(
-        `outcome-${contract}`,
-        fieldDescribedJsonSchema(schema, "outcome", source, "input"),
-      ),
-    ),
-  ];
+  });
 }

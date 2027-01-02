@@ -15,7 +15,11 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { generalOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
 import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
 import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import { acquireLease, tryAcquireLease } from "../../src/core/lease-store.js";
+import {
+  declarationsOrThrow,
+  semaphoreLimits,
+} from "../../src/kernel/semaphores.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -307,24 +311,18 @@ describe("config reload at target preparation", () => {
     }
   });
 
-  it("keeps the running bundle and pool maxima when prompt loading fails, then reloads the fix", async () => {
+  it("keeps the running bundle and live lease maxima when prompt loading fails, then reloads the fix", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const pool = semaphoresFor(runtime.configs);
-      const held = await pool.acquire(["overall"]);
-      const release = (lease: unknown) => {
-        if (typeof lease === "function") (lease as () => void)();
-        else if (
-          lease &&
-          typeof lease === "object" &&
-          "release" in lease &&
-          typeof (lease as { release: unknown }).release === "function"
-        ) {
-          (lease as { release: () => void }).release();
-        }
+      const dbPath = path.join(repo.dir, "leases.sqlite");
+      const request = {
+        semaphores: [{ name: "overall", max: 1, declaredIn: "run.yaml" }],
+        priority: 0,
+        waitLimitMs: 5000,
       };
+      const held = await acquireLease(request, { dbPath });
 
       const runData = yaml.parse(
         fs.readFileSync(runtime.configs.files!.run!, "utf8"),
@@ -337,8 +335,10 @@ describe("config reload at target preparation", () => {
 
       expect(reloadConfigsIfChanged(runtime)).toBe(false);
       expect(await maybeReloadConfigs(runtime, { iteration: 1 })).toBe(false);
-      expect(pool.limit("overall")).toBe(1);
-      expect(pool.tryAcquire(["overall"])).toBeUndefined();
+      expect(
+        semaphoreLimits(declarationsOrThrow(runtime.configs)).limit("overall"),
+      ).toBe(1);
+      expect(await tryAcquireLease(request, { dbPath })).toBeUndefined();
       const reloadRecords = (await runtime.store.listRecords()).filter(
         (record) => record.step === CONFIG_RELOAD_STEP,
       );
@@ -351,12 +351,28 @@ describe("config reload at target preparation", () => {
       repo.writeFile(".factory/run.yaml", yaml.stringify(runData));
 
       expect(await maybeReloadConfigs(runtime, { iteration: 1 })).toBe(true);
-      expect(pool.limit("overall")).toBe(2);
-      expect(semaphoresFor(runtime.configs)).toBe(pool);
-      const acquired = pool.tryAcquire(["overall"]);
-      expect(acquired).not.toBeUndefined();
-      release(acquired);
-      release(held);
+      expect(
+        semaphoreLimits(declarationsOrThrow(runtime.configs)).limit("overall"),
+      ).toBe(2);
+      expect(
+        await tryAcquireLease(
+          {
+            ...request,
+            semaphores: [{ name: "overall", max: 2, declaredIn: "run.yaml" }],
+          },
+          { dbPath },
+        ),
+      ).toBeUndefined();
+      await held.release();
+      const acquired = await tryAcquireLease(
+        {
+          ...request,
+          semaphores: [{ name: "overall", max: 2, declaredIn: "run.yaml" }],
+        },
+        { dbPath },
+      );
+      expect(acquired).toBeDefined();
+      acquired?.releaseSync();
     } finally {
       cleanupFlowRepo(repo);
     }

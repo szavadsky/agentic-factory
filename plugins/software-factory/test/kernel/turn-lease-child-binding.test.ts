@@ -16,7 +16,7 @@ import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 const SEMAPHORES_MODULE = path.resolve(
   import.meta.dir,
-  "../../src/core/semaphores.ts",
+  "../../src/kernel/semaphores.ts",
 );
 const GATES_MODULE = path.resolve(import.meta.dir, "../../src/kernel/gates.ts");
 const CONFIG_MODULE = path.resolve(
@@ -77,7 +77,7 @@ describe("turn lease child binding", () => {
 import fs from "node:fs";
 import { loadConfigs } from ${JSON.stringify(CONFIG_MODULE)};
 import { configuredSemaphoreLease } from ${JSON.stringify(SEMAPHORE_LEASES_MODULE)};
-import { Semaphores } from ${JSON.stringify(SEMAPHORES_MODULE)};
+import { semaphoreLimits } from ${JSON.stringify(SEMAPHORES_MODULE)};
 import { runDeclaredGate } from ${JSON.stringify(GATES_MODULE)};
 const dbPath = ${JSON.stringify(dbPath)};
 const hadToken = process.env.FACTORY_LEASE_TOKEN !== undefined;
@@ -94,7 +94,7 @@ const { check, res } = await runDeclaredGate(
     semaphores: ["step-sem"],
     timeoutSec: 10,
   },
-  new Semaphores([{ name: "step-sem", max: 1 }]),
+  semaphoreLimits([{ name: "step-sem", max: 1 }]),
   undefined,
   undefined,
   undefined,

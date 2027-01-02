@@ -11,7 +11,7 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
 
@@ -311,7 +311,7 @@ describe("nested allSlots and gate-alone coverage", () => {
             semaphores: ["tests-gate"],
             command: `echo x >> runs; if [ $(wc -l < runs) -eq 1 ]; then exit 127; else echo entered > alone; while [ ! -f go ]; do sleep 0.05; done; fi`,
           },
-          new Semaphores([{ name: "tests-gate", max: 2 }]),
+          semaphoreLimits([{ name: "tests-gate", max: 2 }]),
           undefined,
           undefined,
           undefined,

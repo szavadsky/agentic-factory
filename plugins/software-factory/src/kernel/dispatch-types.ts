@@ -144,6 +144,8 @@ export interface DispatchState {
    */
   infraConsultedSlugs: Set<string>;
   cancelled: boolean;
+  /** At least one candidate this pass was refused by a busy machine lease, so the loop polls again. */
+  leaseBlocked?: boolean;
   drain?: Cause;
   seenSteers: Set<string>;
   /** The unmarked concern/debt ids the debounced concern trigger is timing, and when that exact set was first seen. */

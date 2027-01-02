@@ -3,7 +3,7 @@
  * agent turn with its completion hook, and the terminal script steps.
  */
 
-import type { Release } from "../core/semaphores-types.js";
+import type { Lease } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
@@ -435,7 +435,7 @@ export function startAction(
   taskState: TaskState,
   task: TaskFile,
   agent: boolean,
-  script?: Release,
+  script?: Lease,
 ): void {
   const stepAgent = agent && action.kind === "step";
   const ticket = stepAgent ? reserveAgentGate(state.agentGate) : undefined;
@@ -457,7 +457,7 @@ export function startAction(
     .finally(() => {
       if (stepAgent) releaseAgentGate(state.agentGate, ticket);
       state.running.delete(action.slug);
-      script?.();
+      script?.releaseSync();
       if (agentLease.release !== undefined) {
         if (state.agentGate !== undefined) invalidateAgentGate(state.agentGate);
         const release = agentLease.release;
@@ -481,10 +481,8 @@ export async function runTerminalAction(
   action: Action & { slug: string },
   taskState: TaskState,
   task: TaskFile,
-  script: Release,
 ): Promise<void> {
   await executeAndRecord(state, action, taskState, task, {
-    script,
     ...(state.slotWake ? { notify: () => state.slotWake?.notify() } : {}),
   });
 }

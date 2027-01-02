@@ -190,6 +190,7 @@ const SAMPLES_BY_LEVEL = {
     summary: "dry-run summary",
     triage_note: "dry-run triage_note",
     upscope_ask: "",
+    simple_upscope: "",
     upscope_raise: "",
     validate_invocation: "bun bin/factory.ts validate /goal/outcome.yaml",
   },

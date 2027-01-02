@@ -118,7 +118,7 @@ function promptsOutcomeExamplesCoverage() {
       ROLE_OUTPUTS.flatMap(([p, o]) => {
         const extra =
           p === "implementer"
-            ? ["cicdConcern", "changeSummary"]
+            ? ["cicdConcern", "changeSummary", "concernDismissals"]
             : p === "tech-lead"
               ? ["executionReview"]
               : [];

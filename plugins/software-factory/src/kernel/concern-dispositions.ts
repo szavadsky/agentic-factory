@@ -172,6 +172,24 @@ function applyDebtClosedEntries(
   }
 }
 
+/** One record's concern dismissals as dispositions. */
+function applyConcernDismissals(
+  states: Map<string, State>,
+  rec: StepRecord,
+  resolve: ResolveRef,
+): void {
+  const outcome = rec.outcome;
+  if (!outcome) return;
+  for (const entry of outcome.concernDismissals ?? []) {
+    for (const id of resolve(entry.id)) {
+      const state = states.get(id);
+      if (!state || state.derived.kind === "debt") continue;
+      if (state.disposition?.kind === "addressed") continue;
+      markDismissed(state, rec.seq, entry.reason);
+    }
+  }
+}
+
 /**
  * Folds: a task citation owns its concern. Open owner: disposition `task`.
  * Landed owner: mechanical close at the landing seq (addressed). A standing
@@ -374,6 +392,7 @@ export function deriveConcerns(
     applyArchitectTurn(states, rec, sorted, bySlug);
     applyPlanCheckEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
+    applyConcernDismissals(states, rec, resolve);
     applyReviewDismissals(
       states,
       rec,

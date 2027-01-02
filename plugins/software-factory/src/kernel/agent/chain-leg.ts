@@ -1,7 +1,6 @@
-/** Fallback leg selection: gate decisions, semaphore slots and post-wait revalidation. */
+/** Fallback leg selection: gate decisions, lease slots and post-wait revalidation. */
 
 import type { SessionRef } from "../../harness/types.js";
-import { AcquireAborted } from "../../core/semaphores.js";
 import {
   settleTierProbe,
   takeTierCall,
@@ -19,7 +18,9 @@ import {
   takePoolCall,
 } from "../quota-pools.js";
 import type { KernelRuntime } from "../types.js";
-import { tierKey } from "../tier-latch.js";
+import { tierKey, tierProbeOutcome } from "../tier-latch.js";
+import type { TurnLeaseOptions } from "../turn-leases-types.js";
+import { tierLeaseFailure } from "./chain-tier.js";
 import { latchedLegAction } from "./chain-result.js";
 import type {
   AgentTurnSpec,
@@ -87,9 +88,15 @@ export async function releaseAbandonedProbes(
   runtime: KernelRuntime,
   tier: Tier,
   gate: RunLegGate,
+  stop?: Parameters<typeof tierProbeOutcome>[0],
 ): Promise<void> {
   if (gate.tierProbe !== undefined)
-    settleTierProbe(runtime, tier, gate.tierProbe, "inconclusive");
+    settleTierProbe(
+      runtime,
+      tier,
+      gate.tierProbe,
+      stop === undefined ? "inconclusive" : tierProbeOutcome(stop),
+    );
   if (gate.call.kind === "probe")
     await settleStoredPoolProbe({
       paths: runtime.paths,
@@ -142,11 +149,87 @@ export function gateStillLive(
   return true;
 }
 
+function waitSignalOf(spec: AgentTurnSpec): AbortSignal | undefined {
+  return spec.waitSignal ?? spec.signal;
+}
+
+function leaseOptionsOf(spec: AgentTurnSpec): TurnLeaseOptions {
+  return {
+    ...(spec.leasePriority !== undefined
+      ? { priority: spec.leasePriority }
+      : {}),
+    ...(spec.leaseWaitMs !== undefined ? { waitMs: spec.leaseWaitMs } : {}),
+    ...(spec.waitsPath !== undefined ? { waitsPath: spec.waitsPath } : {}),
+  };
+}
+
 type BusyLeg = { index: number; tier: Tier; gate: RunLegGate };
 
 type ScanResult = PickedLeg | { kind: "busy"; busy: BusyLeg };
 
-/** One ordered pass over the remaining legs, trying each runnable tier's slot. */
+/** Maps a lease-acquire error to the picked outcome, or undefined to rethrow. */
+function pickedLeaseFailure(
+  spec: AgentTurnSpec,
+  error: unknown,
+  index: number,
+): PickedLeg | undefined {
+  const failure = tierLeaseFailure(spec, waitSignalOf(spec), error);
+  if (!failure.handled) return undefined;
+  if (failure.result !== undefined) {
+    return { kind: "failed", index, result: failure.result };
+  }
+  return waitSignalOf(spec)?.aborted
+    ? { kind: "aborted", index }
+    : { kind: "stop", index };
+}
+
+function releasePerCall(slots: TierSlotUse): void {
+  slots.releaseAfterCall?.();
+}
+
+async function scanLeaseFailure(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  slots: TierSlotUse,
+  tier: Tier,
+  gate: RunLegGate,
+  busy: BusyLeg | undefined,
+  err: unknown,
+  index: number,
+): Promise<PickedLeg> {
+  await releaseAbandonedProbes(runtime, tier, gate);
+  if (busy !== undefined)
+    await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+  const failure = pickedLeaseFailure(spec, err, index);
+  if (failure === undefined) throw err;
+  releasePerCall(slots);
+  return failure;
+}
+
+async function acceptScanFit(
+  runtime: KernelRuntime,
+  busy: BusyLeg | undefined,
+  run: BusyLeg,
+): Promise<ScanResult> {
+  if (busy !== undefined)
+    await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+  return { kind: "run", ...run };
+}
+
+function ownsEntrySession(
+  index: number,
+  entryIndex: number,
+  entrySession: SessionRef | undefined,
+  tier: Tier,
+): boolean {
+  return (
+    index === entryIndex &&
+    entrySession !== undefined &&
+    entrySession.harness === tier.harness.id
+  );
+}
+
+/** One ordered pass over the remaining legs, trying each runnable tier's lease. */
 async function scanLegs(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
@@ -156,6 +239,7 @@ async function scanLegs(
   entrySession: SessionRef | undefined,
   current: SessionRef | undefined,
   previousRefused: boolean,
+  leaseOptions: TurnLeaseOptions,
 ): Promise<ScanResult> {
   const tiers = spec.target.tiers;
   let busy: BusyLeg | undefined;
@@ -167,16 +251,23 @@ async function scanLegs(
       if (busy === undefined) return { kind: "stop", index };
       break;
     }
-    if (slots.tryUseTier(tier)) {
-      if (busy !== undefined)
-        await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
-      return { kind: "run", index, tier, gate };
+    let fits: boolean;
+    try {
+      fits = await slots.tryUseTier(tier, leaseOptions);
+    } catch (err) {
+      return scanLeaseFailure(
+        runtime,
+        spec,
+        slots,
+        tier,
+        gate,
+        busy,
+        err,
+        index,
+      );
     }
-    if (
-      index === entryIndex &&
-      entrySession !== undefined &&
-      entrySession.harness === tier.harness.id
-    ) {
+    if (fits) return acceptScanFit(runtime, busy, { index, tier, gate });
+    if (ownsEntrySession(index, entryIndex, entrySession, tier)) {
       busy = { index, tier, gate };
       break;
     }
@@ -186,10 +277,6 @@ async function scanLegs(
   return busy === undefined
     ? { kind: "stop", index: tiers.length }
     : { kind: "busy", busy };
-}
-
-function waitSignalOf(spec: AgentTurnSpec): AbortSignal | undefined {
-  return spec.waitSignal ?? spec.signal;
 }
 
 /** Signals an in-progress chain must stop before starting its next call. */
@@ -202,9 +289,50 @@ export function chainStop(
   return undefined;
 }
 
+async function abandonAndRelease(
+  runtime: KernelRuntime,
+  busy: BusyLeg,
+  slots: TierSlotUse,
+  stop?: Parameters<typeof tierProbeOutcome>[0],
+): Promise<void> {
+  await releaseAbandonedProbes(runtime, busy.tier, busy.gate, stop);
+  releasePerCall(slots);
+}
+
+async function waitForBusyTier(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  slots: TierSlotUse,
+  busy: BusyLeg,
+  leaseOptions: TurnLeaseOptions,
+): Promise<PickedLeg | undefined> {
+  try {
+    await slots.useTier(busy.tier, waitSignalOf(spec), leaseOptions);
+  } catch (err) {
+    const failure = pickedLeaseFailure(spec, err, busy.index);
+    if (failure === undefined) throw err;
+    await abandonAndRelease(
+      runtime,
+      busy,
+      slots,
+      failure.kind === "failed" ? failure.result.stop : undefined,
+    );
+    return failure;
+  }
+  if (waitSignalOf(spec)?.aborted) {
+    await abandonAndRelease(runtime, busy, slots);
+    return { kind: "aborted", index: busy.index };
+  }
+  if (hasStopFile(runtime)) {
+    await abandonAndRelease(runtime, busy, slots);
+    return { kind: "stop", index: busy.index };
+  }
+  return undefined;
+}
+
 /**
- * Picks the next runnable leg in chain order: tried tiers whose semaphore set
- * is busy are skipped for later live legs; waiting is limited to the entry leg
+ * Picks the next runnable leg in chain order: tried tiers whose lease set is
+ * busy are skipped for later live legs; waiting is limited to the entry leg
  * whose session it owns, and only when no later leg fits does it wait on that
  * leg's slot. After waiting it rechecks STOP, pool and tier latches so a
  * stale decision never starts a call.
@@ -220,6 +348,7 @@ export async function pickLeg(
   previousRefused: boolean,
 ): Promise<PickedLeg> {
   let start = fromIndex;
+  const leaseOptions = leaseOptionsOf(spec);
   for (;;) {
     if (start >= spec.target.tiers.length)
       return { kind: "stop", index: start };
@@ -233,27 +362,18 @@ export async function pickLeg(
       entrySession,
       current,
       previousRefused,
+      leaseOptions,
     );
     if (scan.kind !== "busy") return scan;
     const { busy } = scan;
-    try {
-      await slots.useTier(busy.tier, waitSignalOf(spec));
-    } catch (err) {
-      if (!(err instanceof AcquireAborted)) throw err;
-      await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
-      slots.releaseAfterCall?.();
-      return { kind: "aborted", index: busy.index };
-    }
-    if (waitSignalOf(spec)?.aborted) {
-      await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
-      slots.releaseAfterCall?.();
-      return { kind: "aborted", index: busy.index };
-    }
-    if (hasStopFile(runtime)) {
-      await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
-      slots.releaseAfterCall?.();
-      return { kind: "stop", index: busy.index };
-    }
+    const waited = await waitForBusyTier(
+      runtime,
+      spec,
+      slots,
+      busy,
+      leaseOptions,
+    );
+    if (waited !== undefined) return waited;
     if (
       gateStillLive(
         runtime,
@@ -266,8 +386,7 @@ export async function pickLeg(
       )
     )
       return { kind: "run", ...busy };
-    await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
-    slots.releaseAfterCall?.();
+    await abandonAndRelease(runtime, busy, slots);
     start = busy.index + 1;
   }
 }

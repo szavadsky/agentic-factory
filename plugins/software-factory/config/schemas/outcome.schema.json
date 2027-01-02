@@ -204,6 +204,29 @@
       ],
       "description": "task-flow ending: `integrate` (ready to merge or finish; optional `upscope` remainder), `no-commit` (`already-done`, `blocked`, or `moot`, with `note`), or `do-not-integrate` (commit kept on branch, with `wrong` and `wouldHelp`). `no-commit` and `do-not-integrate` end the flow immediately; a reviewer uses `do-not-integrate` only on its last call."
     },
+    "concernDismissals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the concern id named in the task's simple upscope ask"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "why the concern is not valid, with evidence"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      },
+      "description": "first step of a PM-marked simple upscope task only: one entry per cited concern judged not valid; the kernel records the dismissal and drops only that concern, leaving the rest of the task to go on"
+    },
     "replies": {
       "type": "array",
       "items": {
@@ -704,7 +727,7 @@
               "continue",
               "leave"
             ],
-            "description": "`continue` carries the checker's kind out now; `leave` keeps the follow-up for the architect"
+            "description": "`continue` carries the tech lead's kind out now; `leave` keeps the follow-up for the architect"
           },
           "reason": {
             "type": "string",
@@ -718,7 +741,7 @@
           "reason"
         ]
       },
-      "description": "plan-check PM turns only: one entry per checker follow-up"
+      "description": "plan-check PM turns only: one entry per follow-up of the tech lead"
     },
     "planReviewMarks": {
       "type": "array",

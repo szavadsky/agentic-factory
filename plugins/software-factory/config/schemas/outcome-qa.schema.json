@@ -195,6 +195,29 @@
       ],
       "description": "task-flow ending: `integrate` (ready to merge or finish; optional `upscope` remainder), `no-commit` (`already-done`, `blocked`, or `moot`, with `note`), or `do-not-integrate` (commit kept on branch, with `wrong` and `wouldHelp`). `no-commit` and `do-not-integrate` end the flow immediately; a reviewer uses `do-not-integrate` only on its last call."
     },
+    "concernDismissals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the concern id named in the task's simple upscope ask"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "description": "why the concern is not valid, with evidence"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ]
+      },
+      "description": "first step of a PM-marked simple upscope task only: one entry per cited concern judged not valid; the kernel records the dismissal and drops only that concern, leaving the rest of the task to go on"
+    },
     "qa": {
       "type": "object",
       "properties": {
@@ -204,7 +227,7 @@
             "accept",
             "changes"
           ],
-          "description": "`accept` — done-when met and the work tested well enough to review (residual risk as a concern); `changes` — send the work back with a finding, which the author answers by position (for missing coverage or a failed done-when, not taste); `changes` is not available on the last acceptance call"
+          "description": "`accept` — done-when met and the work tested well enough to review (residual risk as a concern); `changes` — send the work back with a finding, which the author answers by position (wrong or missing product behaviour; tests you fix yourself); `changes` is not available on the last acceptance call"
         },
         "findings": {
           "default": [],
@@ -213,7 +236,7 @@
             "type": "string",
             "minLength": 1
           },
-          "description": "every blocking gap — file and line, why it fails, what would satisfy it, in the author's reply order; a gap outside the task's scope is a concern, not a finding"
+          "description": "every product defect that keeps the task from its goal — the failing test or the steps that show it, where it is, what would satisfy it, in the author's reply order; a gap outside the task's scope is a concern, not a finding"
         }
       },
       "required": [

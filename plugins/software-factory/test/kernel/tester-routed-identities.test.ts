@@ -191,6 +191,7 @@ async function launchTesterNth(goal: E2EGoal, nth: number, reset: () => void) {
         goal,
         harnessHolding(async () => {
           await until(async () => (await finishedTesters(goal)).length === nth);
+          await until(() => inbox(goal).length >= nth);
         }),
       );
     } catch {

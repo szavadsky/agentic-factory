@@ -44,7 +44,7 @@ The stalled parks list every park the dispatch set left undecided, including a s
 The open concerns list one batch of undisposed, unjudged concerns (blocking first, then oldest, then a count of the rest), then debts to close or own; full lists are in the pack at `PK`. Mark each listed item one way; unmarked items stay open and relist, validated marks stand:
 
 - `fold` — it belongs to a pending or ready task: add its id to that task's `concerns:`.
-- `upscope` — a simple first upscope: file the remainder as a task with `source: "concern: <iteration>"` and `simpleUpscope: true`, `base:` naming the raised slug when nothing merged and the branch parked.
+- `upscope` — a simple first upscope: file the remainder as a task with `source: "concern: <iteration>"` and `simpleUpscope: true`, `base:` naming the raised slug when nothing merged and the branch parked. Its first agent may still dismiss it.
 - `close` — outdated, a duplicate or a trifle: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`, and no task.
 - `forward` — everything else, for the tech lead: same hold, `slugs: []`, `goal: false`. He decides whether it is worth doing and writes the task.
 - `block` — remaining work is wasteful: steer-hold shape; `goal: false` with `slugs` withholds those tasks, `goal: true` with `slugs: []` gates development (resolution work and spikes still dispatch).

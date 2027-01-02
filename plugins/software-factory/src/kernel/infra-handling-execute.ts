@@ -28,7 +28,7 @@ import type {
 import { loadPrompts } from "./prompts.js";
 import { scriptMeta } from "./record.js";
 import { resolveRoleAlias } from "./role-alias.js";
-import { carrySemaphoresAcrossReload } from "./semaphores.js";
+import { semaphoreSnapshotAcrossReload } from "./semaphores.js";
 import type { KernelRuntime } from "./types.js";
 import { isInfraCheck } from "./gate-predicates.js";
 
@@ -101,8 +101,8 @@ function reloadConfigs(runtime: KernelRuntime): void {
       ? { subscriptionUse: limits.subscriptionUse }
       : {}),
   });
-  // Carry the live in-process semaphore pool across the reload so current holders keep counting.
-  carrySemaphoresAcrossReload(runtime.configs, configs);
+  // Check the semaphore maxima across the reload; holders live in the store.
+  semaphoreSnapshotAcrossReload(runtime.configs, configs);
   runtime.configs = configs;
   runtime.limits = toLimits(configs);
   runtime.prompts = loadPrompts(configs.process, target, {

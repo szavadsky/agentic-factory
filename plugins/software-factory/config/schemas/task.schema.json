@@ -46,7 +46,7 @@
         "type": "string",
         "minLength": 1
       },
-      "description": "the goal intent's `[[Slug]]`s this task serves, without brackets, copied from the plan bullet's `reqs`; empty `[]` for foundational or exploratory work; never add a slug the bullet does not name — a non-deliverable `[[Slug]]` of the goal intent is rejected"
+      "description": "the goal intent's `[[Slug]]`s this task serves, without brackets, copied from the plan's `serves` or `reqs`, for a foundation the slugs it enables; never add a slug the plan does not name — a non-deliverable `[[Slug]]` of the goal intent is rejected"
     },
     "epic": {
       "type": "string",
@@ -55,12 +55,12 @@
     },
     "order": {
       "type": "number",
-      "description": "explicit plan start sequence; lower numbers start first, before tasks without an order, after repairs, merges and started tasks by depth"
+      "description": "explicit start sequence, a preference and never a prerequisite; lower numbers start first, before tasks without an order, after repairs, merges and started tasks by depth"
     },
     "tier": {
       "type": "string",
       "minLength": 1,
-      "description": "`default`, or a run-config alias; `default` unless the plan names one of the configured tiers"
+      "description": "`default`, or a run-config alias; `default` unless the plan or the tech lead names one of the configured tiers"
     },
     "revision": {
       "type": "integer",
@@ -98,7 +98,7 @@
     "source": {
       "default": "",
       "type": "string",
-      "description": "where the task came from: `front`, a plan heading, a steer, a stall or a plan-check turn; `stall: <iteration>` or `plan-check: <iteration>` for a follow-up file; `concern: <iteration>` for a concern follow-up"
+      "description": "where the task came from: `front`, a plan heading, a steer, a stall, a plan check or the tech lead's review; `stall: <iteration>` or `plan-check: <iteration>` for a follow-up file; `concern: <iteration>` for an upscope; `tech-lead: <iteration>` for a task the tech lead adds"
     },
     "design": {
       "default": [],
@@ -142,7 +142,7 @@
     },
     "simpleUpscope": {
       "type": "boolean",
-      "description": "PM mark for a simple first upscope in a chain; skips checker review before dispatch; never set on non-upscope follow-ups or a second upscope"
+      "description": "PM mark for a simple first upscope in a chain; starts without the tech lead's approval; never set on other work or a second upscope"
     },
     "onHold": {
       "type": "string",

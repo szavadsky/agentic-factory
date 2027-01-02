@@ -212,6 +212,7 @@ export type RunLegGate = Extract<LegGate, { kind: "run" }>;
 export type PickedLeg =
   | { kind: "run"; index: number; tier: Tier; gate: RunLegGate }
   | { kind: "aborted"; index: number }
+  | { kind: "failed"; index: number; result: TurnResult }
   | { kind: "stop"; index: number };
 
 /** One ask rendered for dispatch and the immediate map bytes it points to. */

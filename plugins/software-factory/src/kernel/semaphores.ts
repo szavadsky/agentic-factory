@@ -1,12 +1,13 @@
 /**
  * The run's named semaphores: the declarations merged from the three config
- * layers plus one implicit max-1 semaphore per named subscription, the names
- * one turn holds, and one registry per config bundle so a gate and a live
- * turn naming the same semaphore share its counts.
+ * layers, plus one implicit max-1 semaphore per named subscription and one
+ * implicit script semaphore when no config names or declares another. It
+ * also provides the turn-name helpers naming the semaphores a turn holds,
+ * and the shared store limits snapshot of merged maxima across a reload.
  */
 
 import { sameBackpressureRule } from "../core/semaphore-backpressure.js";
-import { Semaphores } from "../core/semaphores.js";
+import type { SemaphoreLimits } from "./gates-types.js";
 import type { SemaphoreDeclaration } from "../core/semaphores-types.js";
 import type { LeaseConfig } from "./config/types.js";
 import type {
@@ -200,19 +201,7 @@ export function scriptSemaphoreNames(configs: ConfigBundle): string[] {
   return [scriptSemaphoreName(configs)];
 }
 
-const registries = new WeakMap<ConfigBundle, Semaphores>();
-
-/**
- * The config bundle's one registry. Gates and every turn of a launch resolve
- * it from the same bundle, which is what makes a gate and a live turn on one
- * name wait for each other; a conflicting declaration is a config defect
- * pre-flight already refused, so reaching one here fails loudly.
- */
-/**
- * The merged declarations for a bundle, or a thrown error naming the first
- * conflicting declaration: such a conflict is a config defect pre-flight
- * already refused, so reaching one here fails loudly.
- */
+/** The merged declarations for a bundle, or a thrown error naming the first conflicting declaration. */
 export function declarationsOrThrow(
   configs: ConfigBundle,
 ): SemaphoreDeclaration[] {
@@ -231,15 +220,6 @@ export function declarationsOrThrow(
   return declarations;
 }
 
-export function semaphoresFor(configs: ConfigBundle): Semaphores {
-  const existing = registries.get(configs);
-  if (existing !== undefined) return existing;
-  const declarations = declarationsOrThrow(configs);
-  const registry = new Semaphores(declarations);
-  registries.set(configs, registry);
-  return registry;
-}
-
 function maximaByName(
   declarations: readonly SemaphoreDeclaration[],
 ): Record<string, number> {
@@ -250,29 +230,24 @@ function maximaByName(
   return maxima;
 }
 
-/**
- * Carry semaphore state across a config reload from one bundle to another.
- *
- * A reload must never mint a second pool while holders live in the first:
- * if a pool already exists for `from`, it is retuned to `to`'s declarations
- * in place and seeded under `to`, so live holders keep counting in the one
- * pool. When no pool exists yet nothing is carried (the fresh pool mints
- * with the new maxima on first use). Conflicting declarations in `to` throw
- * (via `declarationsOrThrow`) before any pool or registry entry changes.
- */
-export function carrySemaphoresAcrossReload(
+/** Validates the reloaded bundle's declarations and returns the semaphore maxima before and after the reload. */
+export function semaphoreSnapshotAcrossReload(
   from: ConfigBundle,
   to: ConfigBundle,
 ): SemaphoreMaximaSnapshot {
   const before = maximaByName(mergeSemaphoreDeclarations(from).declarations);
-  const toDeclarations = declarationsOrThrow(to);
-  const after = maximaByName(toDeclarations);
-  const existing = registries.get(from);
-  if (existing !== undefined) {
-    existing.retune(toDeclarations);
-    registries.set(to, existing);
-  }
+  const after = maximaByName(declarationsOrThrow(to));
   return { before, after };
+}
+
+/** A config's semaphore maxima as the gate lease/cpu limit lookup. */
+export function semaphoreLimits(
+  declarations: readonly SemaphoreDeclaration[],
+): SemaphoreLimits {
+  const maxima = new Map(
+    declarations.map((declaration) => [declaration.name, declaration.max]),
+  );
+  return { limit: (name) => maxima.get(name) };
 }
 
 /** The turn-wide bounds a dispatch-admitted task turn holds: overall plus its step semaphores. */
