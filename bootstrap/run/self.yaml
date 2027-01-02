@@ -76,25 +76,15 @@ aliases:
   stopped-task-settler: { alias: ember-free }
 
   implementer:
-    harness: omp
-    model: "@task"
-    effort: max
-    subscription: opencode-go
-    #model: anthropic/claude-sonnet-5-6
-    #effort: high
-    #subscription: claude
-    #harness: agy
-    #model: gemini-helium
-    #subscription: agy
-    #fallbacks:
-    #  - harness: omp
-    #    model: anthropic/claude-sonnet-5-6
-    #    effort: high
-    #    subscription: claude
-    #  - harness: omp
-    #    model: "@task"
-    #    effort: max
-    #    subscription: opencode-go
+    harness: agy
+    model: gemini-helium
+    subscription: agy
+    # omp @task auto-falls stencil->opencode-go provider-side
+    fallbacks:
+      - harness: omp
+        model: "@task"
+        effort: max
+        subscription: opencode-go
 
   implementer-b: { alias: ember-omp }
   researcher: { alias: ember-omp }

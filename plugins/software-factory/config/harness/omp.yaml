@@ -38,9 +38,10 @@ config:
         methodOrder: [remote, soft]
         experimentalContextManagement: false
       providers: { cacheRetention: "{retention}" }
-      # Nobody answers a prompt; retries and model fallback are the kernel's.
+      # Nobody answers a prompt; prompt retries are the kernel's. Model fallback follows
+      # omp's own role fallback chains (e.g. a @task role) configured by the user.
       tools: { approvalMode: yolo }
-      retry: { enabled: false, modelFallback: false }
+      retry: { enabled: false, modelFallback: true }
       features: { unexpectedStopDetection: none }
       # A turn learns from its artifacts only, never from other sessions.
       memory: { backend: off }

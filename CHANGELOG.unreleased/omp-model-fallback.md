@@ -1,0 +1,1 @@
+omp legs now allow omp's own role model fallback: when a role alias such as `@task` hits a quota-blocked provider, omp falls back to the next model in its configured chain instead of the turn stopping on the first provider's quota error.
