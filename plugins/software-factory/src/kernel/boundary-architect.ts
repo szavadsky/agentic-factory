@@ -3,6 +3,7 @@ import type { SessionRef } from "../harness/types.js";
 import type { StepCheck } from "./acceptance/types.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import { runAgentTurn } from "./agent.js";
+import { consultPromptVars } from "./architect-call.js";
 import { architectureReason } from "./architect-reason.js";
 import {
   ownerCanReuse,
@@ -79,6 +80,12 @@ async function architectTurn(
             context.tasks.length,
             context.runtime.configs.process.sagaTaskCount,
           ),
+          ...consultPromptVars({
+            records: context.records,
+            tasks: context.tasks,
+            state: context.state,
+            reason: architectureReason(context),
+          }),
         },
         expectation: KERNEL_TURN_STEPS.architect,
         outcomeSchema: architectureTurnOutcomeSchema(

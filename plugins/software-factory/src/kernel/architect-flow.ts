@@ -6,6 +6,7 @@
  * other id runs one agent turn with the prompt and alias it names.
  */
 import { runAgentTurn } from "./agent.js";
+import { consultPromptVars } from "./architect-call.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import { architectureReason } from "./architect-reason.js";
 import {
@@ -56,6 +57,7 @@ import type {
   KernelRuntime,
   Outcome,
   PlanReviewFinding,
+  StepRecord,
 } from "./types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
@@ -87,7 +89,10 @@ export function architectureFlowFor(context: ConsultContext): ArchitectureFlow {
 }
 
 /** One custom step's variables: the same boundary facts the architect reads. */
-function customStepVars(context: ConsultContext): Record<string, string> {
+function customStepVars(
+  context: ConsultContext,
+  records: StepRecord[],
+): Record<string, string> {
   const { runtime } = context;
   return {
     turn: "boundary",
@@ -113,6 +118,12 @@ function customStepVars(context: ConsultContext): Record<string, string> {
     depth: String(
       runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
     ),
+    ...consultPromptVars({
+      records,
+      tasks: context.tasks,
+      state: context.state,
+      reason: architectureReason({ ...context, records }),
+    }),
   };
 }
 
@@ -234,15 +245,16 @@ async function runCustomStep(
   if (fresh.prompt === "codereview" && (await skipCodereview(context)))
     return undefined;
   const preparesPack = fresh.preparesPack === true;
+  const records = await runtime.store.listRecords();
   const launch = {
     step: fresh.id,
     iteration: context.iteration,
-    reason: architectureReason(context),
+    reason: architectureReason({ ...context, records }),
   };
   const session = await agentSession(
     runtime,
     launch,
-    fresh.session ? await runtime.store.listRecords() : context.records,
+    fresh.session ? records : context.records,
     (prior) => ({
       ...resolveTurn(
         runtime,
@@ -283,7 +295,7 @@ async function runCustomStep(
             ...(fresh.prompt ? { prompt: fresh.prompt } : {}),
             architect: MAIN_ARCHITECT,
           },
-          vars: customStepVars(context),
+          vars: customStepVars(context, records),
           expectation: "any",
           outcomeSchema: architectStepOutcomeSchema(fresh),
           ...(preparesPack ? { exampleFields: ["packSections"] } : {}),

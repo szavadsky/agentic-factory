@@ -129,6 +129,8 @@ function expandDeclarations(block: string, parse: DeclarationParse): string {
     .split("\n")
     .map((raw) => {
       const line = raw.trim();
+      if (/^\{%-?\s*(?:if|elsif|else|endif|unless)\b[^%]*%\}$/.test(line))
+        return raw;
       if (line === "") return raw;
       const included = DECLARATION_INCLUDE.exec(line)?.[2];
       if (included !== undefined) return expandInclude(raw, included, parse);

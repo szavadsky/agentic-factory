@@ -43,6 +43,8 @@ const SAMPLES_BY_LEVEL = {
     class_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/class.yaml",
     code_map_path: "dry-run code_map_path",
+    consult: "brief",
+    consult_ask_path: "dry-run consult_ask_path",
     digest_out_path: "",
     digest_path: "",
     epic: "dry-run-epic",

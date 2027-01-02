@@ -397,6 +397,63 @@ function registerDispatchPassSignalsPart7(): void {
   });
 }
 
+function registerDispatchPassSignalsPart8(): void {
+  const appendReview = async (runtime: KernelRuntime) => {
+    await runtime.store.appendRecord(
+      {
+        iteration: 1,
+        step: "techlead",
+        round: 1,
+        actor: "agent",
+        planCheckOrigin: "execution-review",
+      },
+      {
+        ok: true,
+        outcome: outcome({
+          summary: "reviewed",
+          executionReview: {
+            decisions: [],
+            concerns: [],
+            consult: "brief",
+            ask: "which store?",
+          },
+        }),
+      },
+    );
+  };
+
+  it("keeps running and startable work going with a call pending", async () => {
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["alpha.txt"] })],
+      script: (harness) => scriptWork(harness),
+      prime: async (runtime) => {
+        await appendReview(runtime);
+      },
+      assert: ({ dispatch, state, harness }) => {
+        expect(state.tasks.alpha?.status).toBe("merged");
+        expect(stepsCalled(harness, "implement")).toBeGreaterThan(0);
+        expect(dispatch.reason).toBe("boundary");
+      },
+    });
+  });
+
+  it("routes the wave end to the boundary without a plan check turn when a call is pending", async () => {
+    await runDispatchScenario({
+      tasks: [task("alpha", { deps: ["missing"], scope: ["alpha.txt"] })],
+      script: () => {},
+      prime: async (runtime) => {
+        writePlan(runtime, PLAN);
+        await appendReview(runtime);
+      },
+      assert: ({ dispatch, harness }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(dispatch.cause?.detail).toContain("which store?");
+        expect(stepsCalled(harness, "techlead")).toBe(0);
+      },
+    });
+  });
+}
+
 describe("dispatch pass signals", () => {
   registerDispatchPassSignalsPart1();
 
@@ -411,4 +468,6 @@ describe("dispatch pass signals", () => {
   registerDispatchPassSignalsPart6();
 
   registerDispatchPassSignalsPart7();
+
+  registerDispatchPassSignalsPart8();
 });
