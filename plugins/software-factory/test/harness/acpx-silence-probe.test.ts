@@ -18,16 +18,14 @@ import {
 import { parseSilentMinutes } from "../../src/harness/silence-probe.js";
 import type { SilenceProbeExchange } from "../../src/harness/silence-probe-types.js";
 import type { LiveTurn, TimeoutTier } from "../../src/harness/types.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
-const WINDOW_MS = 40;
-const ABORT_MS = 30_000;
-const PROBE: SilenceProbeExchange = {
-  text: "probe text",
-  parseMinutes: parseSilentMinutes,
-};
+const WINDOW_MS = scaledWaitMs(40);
+const ABORT_MS = scaledWaitMs(30_000);
+const PROBE = { text: "probe text", parseMinutes: parseSilentMinutes };
 
 interface SilentRun {
   tiers: AcpxTierBounds;
@@ -165,11 +163,11 @@ describe("silence probe", () => {
 
   it("moves an abort wall that is nearer than the next silence window", async () => {
     const run = silentRun({
-      windowMs: 1_500,
-      abortMs: 3_400,
+      windowMs: scaledWaitMs(1_500),
+      abortMs: scaledWaitMs(3_400),
       steer: async (live) => say(live, "Silent 5"),
     });
-    expect(await settled(run, 3_800)).toBe("running");
+    expect(await settled(run, scaledWaitMs(3_800))).toBe("running");
     run.tiers.clear();
     expect(run.notes.at(-1)).toBe("reply Silent 5min");
   });
@@ -233,8 +231,8 @@ describe("silence probe", () => {
     const run = silentRun({
       tool: "build (t1)",
       hasLiveProcess: () => true,
-      windowMs: 30,
-      abortMs: 220,
+      windowMs: scaledWaitMs(30),
+      abortMs: scaledWaitMs(220),
     });
     expect(await run.ended).toBe("abort");
     expect(run.asked).toEqual([]);
@@ -248,8 +246,8 @@ describe("silence probe", () => {
       tool: "build (t1)",
       hasLiveProcess: () => true,
       answersDuringTools: true,
-      windowMs: 30,
-      abortMs: 240,
+      windowMs: scaledWaitMs(30),
+      abortMs: scaledWaitMs(240),
     });
     expect(await run.ended).toBe("abort");
     expect(run.asked).toHaveLength(1);
@@ -261,10 +259,10 @@ describe("silence probe", () => {
     const run = silentRun({
       tool: "build (t1)",
       hasLiveProcess: () => live,
-      windowMs: 30,
-      abortMs: 5_000,
+      windowMs: scaledWaitMs(30),
+      abortMs: scaledWaitMs(5_000),
     });
-    expect(await settled(run, 130)).toBe("running");
+    expect(await settled(run, scaledWaitMs(130))).toBe("running");
     live = false;
     expect(await run.ended).toBe("no-progress");
   });
@@ -273,13 +271,13 @@ describe("silence probe", () => {
     let open: string | undefined;
     const run = silentRun({
       openToolCall: () => open,
-      responseMs: 60,
-      windowMs: 5_000,
-      abortMs: 10_000,
+      responseMs: scaledWaitMs(60),
+      windowMs: scaledWaitMs(5_000),
+      abortMs: scaledWaitMs(10_000),
     });
     open = "build (t1)";
     run.tiers.noteProgress();
-    expect(await settled(run, 100)).toBe("running");
+    expect(await settled(run, scaledWaitMs(100))).toBe("running");
     open = undefined;
     run.tiers.noteProgress();
     expect(await run.ended).toBe("response");
@@ -287,11 +285,11 @@ describe("silence probe", () => {
 
   it("does not overflow the abort timer when a huge wait is declared", async () => {
     const run = silentRun({
-      windowMs: 40,
-      abortMs: 500,
+      windowMs: scaledWaitMs(40),
+      abortMs: scaledWaitMs(500),
       steer: async (live) => say(live, "Silent 99999 min"),
     });
-    expect(await settled(run, 200)).toBe("running");
+    expect(await settled(run, scaledWaitMs(200))).toBe("running");
     run.tiers.clear();
     expect(run.notes.at(-1)).toBe("reply Silent 99999min");
     expect(run.deadlines.at(-1)! - Date.now()).toBeGreaterThan(2_000_000_000);
@@ -299,13 +297,13 @@ describe("silence probe", () => {
 
   it("fires the abort tier at the declared wait bound past the wall cap", async () => {
     const run = silentRun({
-      noProgressMs: 20,
-      abortMs: 100,
-      probe: { text: "probe", parseMinutes: () => 0.01 },
+      noProgressMs: scaledWaitMs(20),
+      abortMs: scaledWaitMs(100),
+      probe: { text: "probe", parseMinutes: () => scaledWaitMs(600) / 60_000 },
       steer: async (live) => say(live, "Silent 0.01 min"),
     });
     expect(await run.ended).toBe("abort");
-    expect(run.tiers.timeoutMs).toBeGreaterThan(2 * 100);
+    expect(run.tiers.timeoutMs).toBeGreaterThan(2 * scaledWaitMs(100));
   });
 });
 
@@ -315,31 +313,31 @@ describe("tier wait exclusion", () => {
     const waitsPath = path.join(root, "waits.jsonl");
     try {
       const response = silentRun({
-        responseMs: 140,
-        noProgressMs: 10_000,
-        abortMs: 10_000,
+        responseMs: scaledWaitMs(140),
+        noProgressMs: scaledWaitMs(10_000),
+        abortMs: scaledWaitMs(10_000),
         waitsPath,
       });
       response.tiers.startResponseTimer();
       const endResponseWait = beginRunWait({
         [RUN_WAITS_PATH_ENV]: waitsPath,
       });
-      expect(await settled(response, 220)).toBe("running");
+      expect(await settled(response, scaledWaitMs(220))).toBe("running");
       endResponseWait();
-      expect(await settled(response, 3_000)).toBe("response");
+      expect(await settled(response, scaledWaitMs(3_000))).toBe("response");
 
       const abort = silentRun({
-        responseMs: 10_000,
-        noProgressMs: 10_000,
-        abortMs: 140,
+        responseMs: scaledWaitMs(10_000),
+        noProgressMs: scaledWaitMs(10_000),
+        abortMs: scaledWaitMs(140),
         waitsPath,
       });
       const endAbortWait = beginRunWait({
         [RUN_WAITS_PATH_ENV]: waitsPath,
       });
-      expect(await settled(abort, 220)).toBe("running");
+      expect(await settled(abort, scaledWaitMs(220))).toBe("running");
       endAbortWait();
-      expect(await settled(abort, 3_000)).toBe("abort");
+      expect(await settled(abort, scaledWaitMs(3_000))).toBe("abort");
       expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(400);
     } finally {
       removeTreeSync(root);
@@ -464,7 +462,11 @@ describe("acpx steer", () => {
       });
       const result = await harness.turn(
         request(cwd, "work [[mode:steered]] [[text:FINISHED]]", {
-          timeouts: { responseMs: 600, noProgressMs: 600, abortMs: 60_000 },
+          timeouts: {
+            responseMs: scaledWaitMs(600),
+            noProgressMs: scaledWaitMs(600),
+            abortMs: scaledWaitMs(60_000),
+          },
           silenceProbe: PROBE,
         }),
       );
@@ -482,7 +484,9 @@ describe("acpx steer", () => {
     expect(result.stop).toMatchObject({
       kind: "infra",
       cause: "timeout",
-      details: expect.stringContaining("no reply within 600ms"),
+      details: expect.stringContaining(
+        `no reply within ${scaledWaitMs(600)}ms`,
+      ),
     });
     expect(probes).toBe(1);
   });
