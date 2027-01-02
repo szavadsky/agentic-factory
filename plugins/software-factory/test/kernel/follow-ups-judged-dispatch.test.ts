@@ -235,10 +235,10 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
       expect(res).toMatchObject({ reason: "boundary" });
       expect(techLeadCalls).toBe(0);
       expect(ranSlugs.sort()).toEqual([
-        "tech-lead-task",
         "repair-task",
         "simple-u",
         "steer-task",
+        "tech-lead-task",
       ]);
     } finally {
       cleanupFlowRepo(repo);
