@@ -599,6 +599,7 @@ function TranscriptTailControls({
 
 /** Pure Ant Design transcript tail viewer, also rendered in SSR tests. */
 export function TranscriptDetailContent({
+  id,
   data,
   error,
   loading,
@@ -612,6 +613,7 @@ export function TranscriptDetailContent({
   onFollowTailChange,
   onReload,
 }: {
+  id: string;
   data: TranscriptDetail | null;
   error: string | null;
   loading: boolean;
@@ -627,15 +629,20 @@ export function TranscriptDetailContent({
 }) {
   const tableRef = useRef<ComponentRef<typeof Table>>(null);
   const [selectedLine, setSelectedLine] = useState<TranscriptLine | null>(null);
-  const { displayedData, hasNewerLiveData, handleReload } = useDisplayedTail(
-    data,
-    followTail,
-    onReload,
-  );
-  const transcript = displayedData?.transcript ?? data?.transcript;
+  const scopedData = data !== null && data.transcript.id === id ? data : null;
+  const {
+    displayedData: retainedData,
+    hasNewerLiveData,
+    handleReload,
+  } = useDisplayedTail(scopedData, followTail, onReload);
+  const displayedData =
+    retainedData !== null && retainedData.transcript.id === id
+      ? retainedData
+      : null;
+  const transcript = displayedData?.transcript ?? scopedData?.transcript;
   const lineItems = displayedData?.lines ?? [];
   const lineCount = lineItems.length;
-  const liveLineCount = data?.lines.length ?? 0;
+  const liveLineCount = scopedData?.lines.length ?? 0;
 
   const jumpToLatest = useCallback(() => {
     onFollowTailChange(true);
@@ -785,6 +792,7 @@ export function TranscriptDetailPage({ id }: { id: string }) {
   });
   return (
     <TranscriptDetailContent
+      id={id}
       data={data}
       error={error}
       loading={loading}
