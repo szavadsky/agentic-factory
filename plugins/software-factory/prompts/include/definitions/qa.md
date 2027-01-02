@@ -10,6 +10,9 @@
 - `FX` = {{ fix_dispositions }}
 - `U` = {{ upscope_ask }}
 - `slow_gates` = {{ slow_gates }}
+{%- if task_fit_path != "" %}
+- `FIT` = `{{ task_fit_path }}`
+{%- endif %}
 - {% include 'definitions/outcome' %}
 - `OPEN` = {{ upscope_raise | default: "none" }}
 - `RULE` = {% if last_call == "true" %}Accept a verified result with any residual concerns. Otherwise use the applicable non-integration ending with evidence.{% else %}Accept a verified result or request changes for specific failures.{% endif %}

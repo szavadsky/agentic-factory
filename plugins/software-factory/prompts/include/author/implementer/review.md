@@ -1,12 +1,15 @@
 ## Review
 
-Judge the current result against `T`, including relevant pre-existing gaps. Use the diff to trace causes and regressions. For a spike, judge the report against the question.
+Judge the result in `W`. `D` shows where to start, not where to stop. For a spike, judge the report against the question.
 
-- Check the behaviour, dependent interfaces, failure paths, security, test quality and new debt.
-- Use recorded checks and logs. If verification is missing, raise `uncertainty` with `unverified:` and a proving command. A focused experiment may settle a suspected defect.
+- **Goal:** does it reach what `T` and its design ask, failure paths and security included?
+- **The code it meets:** follow every contract, state or rule the change touches to its actual users: callers, siblings that obey the same rule, readers of the same data. A case handled in one place and missed in another is the usual escape.
+- **What builds on it:** would a task that waits for this one break on its shape, or have to undo it?
+- **Lean:** a simpler existing alternative, a helper that two places now need, code and options that can go.
+- **Tests:** read them as code. {% if qa_report_path != "" %}`QR` says what QA checked and changed. {% endif %}Use recorded checks and logs; a focused experiment may settle a suspected defect.
 
 {% include 'rules/proportion' %}
-A finding is a real defect against the goal and done-when's intent, never deviation from a how/where/which-files hint or a soft limit serving the goal. A deviation reported as a concern is not a finding; no change request stands on formality alone.
+A finding is a defect against the goal and done-when's intent, or debt this change creates, with its consequence, and worth another round. A deviation from a how/where/which-files hint or a soft limit serving the goal is none, nor is a formality or a future nobody has planned.
 
 {% include 'review/finding-standards' -%}
 

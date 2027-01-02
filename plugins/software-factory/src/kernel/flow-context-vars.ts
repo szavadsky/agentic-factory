@@ -25,6 +25,7 @@ import {
   lastMergeChecks,
   lastReview,
   lastSettler,
+  qaReportPath,
   validateReviewOutcomes,
 } from "./flow-context-history.js";
 import { attributedFailures, checksAttributed } from "./gate-predicates.js";
@@ -398,6 +399,9 @@ export function promptVars(
   );
   const shrinkNote = followUpShrinkNote(records, task.slug);
   vars.resume_note = shrinkNote ? `tech lead shrank scope: ${shrinkNote}` : "";
+  defineLazyPromptVar(vars, "qa_report_path", () =>
+    qaReportPath(runtime, records, task, flow, step),
+  );
   defineLazyPromptVar(vars, "base_gates", () =>
     formatBaseGates(
       withUnrunGates(

@@ -24,6 +24,8 @@ import {
   launchCounts,
   reviewRoundLimit,
 } from "./review.js";
+import { deriveForRuntime } from "./runtime-derive.js";
+import { taskFitText } from "./task-fit.js";
 import { milestoneLimitsText } from "./task-milestones.js";
 import { headSha, integrationHead } from "./worktree.js";
 
@@ -70,6 +72,12 @@ export async function buildVars(run: StepRun): Promise<void> {
       ),
     );
   }
+  const tasks = await runtime.store.listTasks();
+  vars.task_fit = taskFitText(
+    task,
+    tasks,
+    deriveForRuntime(runtime, tasks, run.records).tasks,
+  );
   vars.dep_findings =
     task.deps.length === 0
       ? ""
@@ -78,7 +86,7 @@ export async function buildVars(run: StepRun): Promise<void> {
           runtime.paths.repoRoot,
           run.records,
           task,
-          await runtime.store.listTasks(),
+          tasks,
           runtime.configs.process.flows,
         );
   vars.milestone_limits = await milestoneLimitsText(runtime, task);

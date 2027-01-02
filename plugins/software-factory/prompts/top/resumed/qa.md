@@ -1,5 +1,6 @@
 Recheck the current result against `T` and the prior findings.
 
+{% include 'turn/qa-tests' %}
 {% include 'turn/qa-acceptance' %}
 {% include 'turn/qa-output' %}
 {% include 'turn/qa' %}

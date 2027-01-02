@@ -35,5 +35,8 @@ Try to refute each finding using the task, code, tests and replies. Keep a findi
 - {% include 'definitions/checks' %}
 - `W` = `{{ worktree }}`
 - `WS` = {{ worktrees }}
+  {%- if task_fit_path != "" %}
+- `FIT` = `{{ task_fit_path }}`
+  {%- endif %}
 - {% include 'definitions/outcome' %}
   {%- comment -%}enddefinitions{%- endcomment -%}
