@@ -63,6 +63,17 @@ function spawnCommandProcess(
   );
 }
 
+function restoreLeaseOwner(lease: Lease | undefined): void {
+  if (lease === undefined) return;
+  try {
+    lease.restoreOwner();
+  } catch (err) {
+    logger.warn(
+      `could not restore lease owner: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 function bindCommandAndOpenGate(
   child: ChildProcess,
   lease: Lease | undefined,
@@ -78,6 +89,7 @@ function bindCommandAndOpenGate(
     gate.end("go\n");
   } catch (err) {
     if (gate !== null && gate !== undefined && "end" in gate) gate.end();
+    restoreLeaseOwner(lease);
     void terminate();
     throw err;
   }
@@ -150,11 +162,13 @@ async function runPosixCommand(
       child.once("error", (error) => {
         if (settled) return;
         settled = true;
+        restoreLeaseOwner(lease);
         resolve({ kind: "error", error });
       });
       child.once("exit", (code, signal) => {
         if (settled) return;
         settled = true;
+        restoreLeaseOwner(lease);
         resolve({ kind: "exit", code, signal });
       });
 
@@ -287,11 +301,13 @@ async function runWindowsJobCommand(
       child.once("error", (error) => {
         if (settled) return;
         settled = true;
+        restoreLeaseOwner(lease);
         resolve({ kind: "error", error });
       });
       child.once("exit", (code, signal) => {
         if (settled) return;
         settled = true;
+        restoreLeaseOwner(lease);
         resolve({ kind: "exit", code, signal });
       });
     });

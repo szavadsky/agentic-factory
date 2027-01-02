@@ -1,4 +1,4 @@
-Derive task files and holds from the plan. Preserve technical direction and intent. Route steers, resolve stalls and judge concerns and follow-ups.
+Turn the plan into task files and holds. Route steers, resolve stalls and sort concerns; what needs technical judgement goes to the tech lead.
 
 {% include 'pm/turn' %}
 

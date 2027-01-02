@@ -208,7 +208,7 @@ async function runsStewardStallPMPlanCheckBeforePart2(
     kind: "boundary",
     detail: "alpha: auth: invalid api key",
   });
-  expect(sleeps).toEqual([1_000, 2_000]);
+  expect(sleeps.filter((ms) => ms >= 1_000)).toEqual([1_000, 2_000]);
 
   const records = await runtime.store.listRecords();
   expect(

@@ -4,7 +4,7 @@ import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { derive } from "../../src/kernel/derive.js";
-import { createFolderStore } from "../../src/kernel/store.js";
+import { createFolderStore, recordPath } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import { start } from "./store-fixtures.js";
@@ -125,6 +125,7 @@ describe("record outcome paths", () => {
 
     const records = await store.listRecords();
     expect(records.map((record) => record.step)).toEqual(["techlead"]);
+    expect(recordPath(records[0]!)).toBe("records/00003-i1-plancheck-r1");
     expect(records[0]?.outcome?.summary).toBe("plan checked");
     const state = derive([task("dropped", { source: "concern: 1" })], records);
     expect(state.tasks.dropped?.status).toBe("finished");

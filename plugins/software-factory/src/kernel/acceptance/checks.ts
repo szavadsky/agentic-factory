@@ -23,6 +23,7 @@ import {
 	validatePlanReviewDelivery,
 } from "../plan-review-interface.js";
 import { reviewAnswerFindings } from "../review-coverage.js";
+import { concernDismissalFindings } from "../simple-upscope.js";
 import type { Outcome } from "../types.js";
 import type { PlanEdit, StepCheck, StepEnv, TurnContract } from "./types.js";
 
@@ -61,6 +62,8 @@ async function stepFindings(
 			return intentFindings(env, check.turn, outcome);
 		case "infra-incident":
 			return infraIncidentFindings(env.paths.goalDir, outcome);
+		case "concern-dismissals":
+			return concernDismissalFindings(outcome, check.concernIds);
 		case "execution-review":
 			return executionReviewFindings(env, check, outcome);
 	}

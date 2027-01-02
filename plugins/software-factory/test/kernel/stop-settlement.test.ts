@@ -11,7 +11,8 @@ import type { TierSlotUse } from "../../src/kernel/flow-types.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
 import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import { acquireLease } from "../../src/core/lease-store.js";
+import { queuedRequest, withLeaseDb } from "../helpers/lease-process.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { boundaryFixture } from "./boundary-gate-helpers.js";
 import { task } from "./helpers.js";
@@ -96,10 +97,11 @@ async function sameHarnessFallbackSkipsBusyLegAfterInfra(): Promise<void> {
   );
   let waitedOnBusyFallback = false;
   const slots: TierSlotUse = {
-    tryUseTier: (tier) => tier.model.id !== "mb",
+    tryUseTier: async (tier) => tier.model.id !== "mb",
     useTier: async (tier) => {
       if (tier.model.id === "mb") waitedOnBusyFallback = true;
     },
+    currentLease: () => undefined,
   };
   const result = await runAgentTurn(t.runtime, {
     target: resolveTurn(t.runtime, "implementer", "implementer"),
@@ -221,33 +223,27 @@ async function stopDuringExceptionAdjudicatorWait(): Promise<void> {
   scriptThrowingImplement(harness, impl);
   await writeTask(runtime, task("alpha"));
 
-  const semaphores = semaphoresFor(runtime.configs);
-  let held: (() => void) | undefined = semaphores.tryAcquire(["pool-pm"]);
-  expect(held).toBeDefined();
-  const originalAcquire = semaphores.acquire;
-  let wroteStop = false;
-  semaphores.acquire = (names, signal) => {
-    if (!wroteStop && names.includes("pool-pm")) {
-      wroteStop = true;
-      fs.writeFileSync(path.join(goalDir, "STOP"), "stop\n", "utf8");
-      const release = held;
-      held = undefined;
-      release?.();
-    }
-    return originalAcquire.call(semaphores, names, signal);
-  };
-  try {
-    const result = await runDispatch(runtime, {
+  const dbPath = path.join(repo.dir, "leases.sqlite");
+  await withLeaseDb(dbPath, async () => {
+    const held = await acquireLease(
+      {
+        semaphores: [{ name: "pool-pm", max: 1, declaredIn: "run.yaml" }],
+        priority: 0,
+        waitLimitMs: 5000,
+      },
+      { dbPath },
+    );
+    const running = runDispatch(runtime, {
       iteration: 1,
     });
+    await queuedRequest(dbPath, "pool-pm");
+    fs.writeFileSync(path.join(goalDir, "STOP"), "stop\n", "utf8");
+    await held.release();
+    const result = await running;
     expect(impl.calls).toBe(1);
-    expect(wroteStop).toBe(true);
     expect(result.reason).toBe("stop-file");
     expect(result.cause?.kind).toBe("boundary");
-  } finally {
-    semaphores.acquire = originalAcquire;
-    held?.();
-  }
+  });
 }
 async function abortedArchitectTurnLeavesPendingSteers(): Promise<void> {
   const { repo, goal, goalDir } = setupFlowRepo({
@@ -289,62 +285,55 @@ async function abortedArchitectTurnLeavesPendingSteers(): Promise<void> {
   );
   const controller = createDrainController(() => Promise.resolve());
   runtime.signals = controller;
-  const semaphores = semaphoresFor(runtime.configs);
-  const held = semaphores.tryAcquire(["harness-fake"]);
-  expect(held).toBeDefined();
-  let enteredWait!: () => void;
-  const waiting = new Promise<void>((resolve) => {
-    enteredWait = resolve;
-  });
-  const originalAcquire = semaphores.acquire;
-  let sawWait = false;
-  semaphores.acquire = (names, signal) => {
-    const pending = originalAcquire.call(semaphores, names, signal);
-    if (!sawWait && names.includes("harness-fake")) {
-      sawWait = true;
-      enteredWait();
-    }
-    return pending;
-  };
-  try {
-    const running = runBoundary(runtime, {
-      iteration: 1,
-      relaunch: false,
-      digest: false,
-    });
-    await waiting;
-    controller.handleSignal("SIGINT");
-    controller.handleSignal("SIGINT");
-    const boundary = await running;
-    expect(boundary.decision).toBe("blocked");
-    expect(boundary.cause).toContain("cancelled");
-    const records = await runtime.store.listRecords();
-    const architect = records.find((record) => record.step === "architect");
-    expect(architect?.stop).toEqual({ kind: "cancelled" });
-    expect(architect?.outcome).toBeUndefined();
-    expect(
-      records.filter((record) => record.step === "steer-unanswered"),
-    ).toEqual([]);
-    expect(
-      records.filter(
-        (record) => record.step === "steer-presented" && record.slug === "s2",
-      ),
-    ).toEqual([]);
-    expect(
-      records.filter(
-        (record) => record.step === "steer-presented" && record.slug === "s1",
-      ),
-    ).toHaveLength(1);
-    expect(
-      fs.existsSync(path.join(goalDir, "mailbox/outbox/steer-s1.md")),
-    ).toBe(false);
-    expect(fs.existsSync(path.join(holdsDir(runtime.store), "s1.yaml"))).toBe(
-      true,
+  const dbPath = path.join(goalDir, "leases.sqlite");
+  await withLeaseDb(dbPath, async () => {
+    const held = await acquireLease(
+      {
+        semaphores: [{ name: "harness-fake", max: 1, declaredIn: "run.yaml" }],
+        priority: 0,
+        waitLimitMs: 5000,
+      },
+      { dbPath },
     );
-  } finally {
-    semaphores.acquire = originalAcquire;
-    held?.();
-  }
+    try {
+      const running = runBoundary(runtime, {
+        iteration: 1,
+        relaunch: false,
+        digest: false,
+      });
+      await queuedRequest(dbPath, "harness-fake");
+      controller.handleSignal("SIGINT");
+      controller.handleSignal("SIGINT");
+      const boundary = await running;
+      expect(boundary.decision).toBe("blocked");
+      expect(boundary.cause).toContain("cancelled");
+      const records = await runtime.store.listRecords();
+      const architect = records.find((record) => record.step === "architect");
+      expect(architect?.stop).toEqual({ kind: "cancelled" });
+      expect(architect?.outcome).toBeUndefined();
+      expect(
+        records.filter((record) => record.step === "steer-unanswered"),
+      ).toEqual([]);
+      expect(
+        records.filter(
+          (record) => record.step === "steer-presented" && record.slug === "s2",
+        ),
+      ).toEqual([]);
+      expect(
+        records.filter(
+          (record) => record.step === "steer-presented" && record.slug === "s1",
+        ),
+      ).toHaveLength(1);
+      expect(
+        fs.existsSync(path.join(goalDir, "mailbox/outbox/steer-s1.md")),
+      ).toBe(false);
+      expect(fs.existsSync(path.join(holdsDir(runtime.store), "s1.yaml"))).toBe(
+        true,
+      );
+    } finally {
+      await held.release();
+    }
+  });
 }
 
 describe("STOP settlement and fallback slot waits", () => {

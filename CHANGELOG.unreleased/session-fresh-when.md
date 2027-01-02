@@ -1,2 +1,2 @@
-- Configure fresh sessions per agent with `freshSessionWhen`. Architect-flow agents except pack preparers now start fresh each iteration, and plan checkers when dispatchable work runs out.
+- Configure fresh sessions per agent with `freshSessionWhen`. Architect-flow agents except pack preparers now start fresh each iteration, and the tech lead when dispatchable work runs out.
 - Fix linked-worktree TypeScript lookup.

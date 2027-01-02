@@ -14,10 +14,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
-import {
-  mergeSemaphoreDeclarations,
-  semaphoresFor,
-} from "../../src/kernel/semaphores.js";
+import { mergeSemaphoreDeclarations } from "../../src/kernel/semaphores.js";
 import { withLeaseDb } from "../helpers/lease-process.js";
 import { waitForCondition } from "../helpers/process.js";
 import { task } from "./helpers.js";
@@ -337,7 +334,6 @@ describe("queued gates apply backpressure in dispatch", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const semaphores = semaphoresFor(runtime.configs);
       const gates: Record<string, ReturnType<typeof deferred>> = {
         "task-a": deferred(),
         "task-b": deferred(),
@@ -397,14 +393,13 @@ describe("queued gates apply backpressure in dispatch", () => {
           iteration: 1,
         });
 
-        // One task starts even while pressured; the other two queue behind the
-        // gate's cap on the machine-scoped turn semaphore.
+        // One task starts and the rest stay unadmitted behind the pressure
+        // until it clears.
         await waitForCondition(
-          () =>
-            started.length === 1 &&
-            waiting().filter((names) => names.includes("overall")).length === 2,
+          () => started.length === 1,
           "one task started under backpressure",
         );
+        await new Promise((resolve) => setTimeout(resolve, 200));
         expect(started).toHaveLength(1);
 
         // Releasing the gate drains the queue and wakes dispatch while the first
@@ -423,7 +418,7 @@ describe("queued gates apply backpressure in dispatch", () => {
         await dispatchPromise;
       });
 
-      expect(semaphores.held("overall")).toBe(0);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }

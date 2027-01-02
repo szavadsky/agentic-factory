@@ -12,7 +12,11 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
-import { planLease, runPlannedLease } from "./lease-store-acquire-run.js";
+import {
+  planLease,
+  planTryLease,
+  runPlannedLease,
+} from "./lease-store-acquire-run.js";
 import {
   sampleResourcesForMinimums,
   unmeetableMinimums,
@@ -219,6 +223,83 @@ export async function acquireLease(
         }
         throw error;
       }
+    }
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Attempts to acquire all semaphores in `request` atomically without waiting.
+ * Returns `undefined` when the lease cannot be acquired immediately (or when
+ * aborted), instead of throwing or waiting. Otherwise behaves like
+ * `acquireLease`, including joining an already-held owner row.
+ */
+export async function tryAcquireLease(
+  request: LeaseRequest,
+  options: AcquireLeaseOptions = {},
+): Promise<Lease | undefined> {
+  const effective: LeaseRequest & { priority: number } = {
+    ...request,
+    priority: request.priority ?? leasePriorityFromEnv(options.env),
+  };
+  const semaphores = validateAndNormalizeSemaphores(effective);
+  const cfg = resolveAcquireOptions(options);
+  if (cfg.signal?.aborted) return undefined;
+  const history: CpuHistory = {};
+  const sampleResources = (
+    minimums: readonly (LeaseResourceMinimum | undefined)[],
+  ) => sampleResourcesForMinimums(minimums, cfg.resources, history);
+  const initialResources = await sampleResources([effective.minimum]);
+  if (cfg.signal?.aborted) return undefined;
+  if (initialResources !== undefined) {
+    const issues = unmeetableMinimums(effective.minimum, initialResources);
+    if (issues.length > 0) throw new LeaseImpossibleMinimumError(issues);
+  }
+  const enqueuedAt = cfg.now();
+  const db = openLeaseDatabase(cfg.dbPath);
+  try {
+    const setup = {
+      db,
+      cfg,
+      request: effective,
+      semaphores,
+      ownerStartTime: cfg.os.processStartTime(cfg.ownerPid),
+      ownerBootId: cfg.os.bootId(),
+      ownerPidNs: cfg.os.pidNamespace?.(),
+      outerTokens: resolveOuterLeaseTokens(options),
+      deadline: enqueuedAt + effective.waitLimitMs,
+      notifyConflicts: createConflictNotifier(cfg.onConflict),
+      leaseFile: resolveLeaseFilePath(options.writeLeaseFile),
+      sampleResources,
+      initialResources,
+    };
+    const planAt = cfg.now();
+    const planned = planTryLease(setup, planAt);
+    if (planned.refused) return undefined;
+    const initial = planned.plan;
+    if (
+      !initial.ownRow &&
+      initial.joined !== undefined &&
+      initial.joined.state !== "held"
+    ) {
+      return undefined;
+    }
+    try {
+      return await runPlannedLease(setup, initial, planAt);
+    } catch (error) {
+      // Left behind, this row would be granted later with nobody to release it.
+      if (initial.ownRow) {
+        deleteRowBestEffort(
+          db,
+          initial.id,
+          initial.token,
+          cfg.os,
+          cfg.now,
+          cfg.skipLimit,
+        );
+      }
+      throw error;
     }
   } finally {
     db.close();

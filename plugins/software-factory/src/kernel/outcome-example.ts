@@ -56,6 +56,8 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
 	"remarkables[]": "tests now run with at most 6 workers",
 	"concerns[].text": "the retry path has no test without a live harness",
 	"concerns[].evidence": "test/prompts.test.ts",
+	"concernDismissals[].id": "c1",
+	"concernDismissals[].reason": "the concern no longer applies",
 	"steerAnswers[].steer": "s1",
 	"steerAnswers[].answer": "the API stays stable",
 	"replies[].reply": "fixed in the code; the test covers it",

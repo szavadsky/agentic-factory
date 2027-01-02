@@ -370,7 +370,8 @@ type _ExactEdits = AssertTrue<
 >;
 type _ExactStepRecord = AssertTrue<
   ExactKeys<
-    StepRecord,
+    // Set on reading an old record, never stored.
+    Omit<StepRecord, "folderStep">,
     z.infer<typeof rawStepRecordSchema>,
     | "packTruncated"
     | "reviewedHeads"

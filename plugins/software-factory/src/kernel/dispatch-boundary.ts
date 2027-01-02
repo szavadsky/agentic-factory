@@ -2,6 +2,11 @@
  * Wave-end result shaping: the promote stop, the drained and held-boundary
  * results, and the refreshed boundary view those results read.
  */
+import {
+  activeEpics,
+  pendingCall,
+  pendingCallCause,
+} from "./architect-call.js";
 import { formatCause, makeCause } from "./cause.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
@@ -101,6 +106,7 @@ function holdBoundaryResult(
   hold: ActiveHolds,
   snapshot: State,
   turns: number,
+  callCause?: Cause,
 ): DispatchResult {
   const heldCause = heldBoundaryCause(hold, snapshot);
   const gateCause = devGateCause(hold);
@@ -111,9 +117,13 @@ function holdBoundaryResult(
         `open CI/CD concern (${snapshot.cicdConcern.kind}): ${snapshot.cicdConcern.summary}`,
       )
     : undefined;
-  const causes = [heldCause, gateCause, planCheckFinding, cicdFinding].filter(
-    (cause): cause is Cause => cause !== undefined,
-  );
+  const causes = [
+    heldCause,
+    gateCause,
+    planCheckFinding,
+    cicdFinding,
+    callCause,
+  ].filter((cause): cause is Cause => cause !== undefined);
   const cause =
     causes.length === 1
       ? causes[0]
@@ -160,5 +170,12 @@ export function waveBoundaryResult(
   turns: number,
 ): DispatchResult {
   if (state.drain !== undefined) return drainedResult(state, turns);
-  return holdBoundaryResult(state, end.hold, end.snapshot, turns);
+  const call = pendingCall(end.records, activeEpics(end.snapshot));
+  return holdBoundaryResult(
+    state,
+    end.hold,
+    end.snapshot,
+    turns,
+    call ? pendingCallCause(call) : undefined,
+  );
 }

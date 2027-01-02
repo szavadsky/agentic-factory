@@ -219,11 +219,6 @@ describe("needsFollowUpReview and exempt tasks", () => {
       before: new Map(),
       tasks: [u1, u2, badRisk],
       keys: new Set([first.id, risk.id, second.id]),
-      texts: new Map([
-        [first.id, "small cleanup"],
-        [risk.id, "unbounded queue"],
-        [second.id, "nested extra"],
-      ]),
       records,
       taskTypes: undefined,
     });

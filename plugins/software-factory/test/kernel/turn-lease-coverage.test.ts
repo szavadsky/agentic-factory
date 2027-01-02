@@ -193,9 +193,9 @@ describe("turn lease coverage", () => {
         expect(leaseHoldNames(dbPath)).toContain("script");
         const entered = await slots.enterAgent(target, () => {});
         expect(entered).toBe(true);
-        expect(leaseHoldNames(dbPath)).toEqual([]);
+        expect(leaseHoldNames(dbPath).sort()).toEqual(["agent", "overall"]);
         await slots.enterScript();
-        expect(leaseHoldNames(dbPath)).toContain("script");
+        expect(leaseHoldNames(dbPath).sort()).toEqual(["script"]);
       } finally {
         slots.dispose();
       }

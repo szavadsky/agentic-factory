@@ -31,6 +31,7 @@
         "test/core/lease-store-nested-runners.test.ts",
         "test/core/lease-store-nested.test.ts",
         "test/core/lease-store-tier.test.ts",
+        "test/core/lease-store-try.test.ts",
         "test/core/lease-store-processes.test.ts",
         "test/core/lease-store-repo-scope.test.ts",
         "test/core/lease-store-priority.test.ts",
@@ -71,8 +72,7 @@
         "test/scripts/run-tests-cached-skip.test.ts",
         "test/scripts/run-tests-cached-suites.test.ts",
         "test/scripts/run-tests-cached.test.ts",
-        "test/semaphore-backpressure.test.ts",
-        "test/semaphores.test.ts"
+        "test/semaphore-backpressure.test.ts"
       ]
     },
     {
@@ -98,6 +98,7 @@
         "test/kernel/launch-folder-records.test.ts",
         "test/kernel/launch-folder-store.test.ts",
         "test/kernel/launch-folder-redactor.test.ts",
+        "test/kernel/task-fit.test.ts",
         "test/kernel/invocation-schema.test.ts",
         "test/kernel/invocation-schema-folder.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",
@@ -396,6 +397,7 @@
       "hangBoundSec": 1800,
       "files": [
         "test/kernel/archive-budget-report.test.ts",
+        "test/kernel/boundary-gate-deferred.test.ts",
         "test/kernel/boundary-gate-coverage.test.ts",
         "test/kernel/boundary-gate-forced.test.ts",
         "test/kernel/boundary-gate-seam.test.ts",
@@ -443,6 +445,7 @@
         "test/dashboard/status-shape.test.ts",
         "test/dashboard/web-client.test.ts",
         "test/dashboard/web-pages-turns.test.ts",
+        "test/dashboard/web-transcript-route.test.ts",
         "test/dashboard/web-pages-work.test.ts",
         "test/dashboard/web-pages-numbers.test.ts",
         "test/dashboard/web-task-detail.test.ts",
@@ -593,6 +596,7 @@
         "test/kernel/tech-lead-brief-decide-now.test.ts",
         "test/kernel/tech-lead-concern-chain.test.ts",
         "test/kernel/tech-lead-prompt-paths.test.ts",
+        "test/kernel/architect-call.test.ts",
         "test/kernel/cicd-boundary-drain.test.ts",
         "test/kernel/cicd-escalation.test.ts",
         "test/kernel/cicd-gating-turns.test.ts",
@@ -729,6 +733,7 @@
         "test/kernel/scenario3.test.ts",
         "test/kernel/scenario4.test.ts",
         "test/kernel/scenario7.test.ts",
+        "test/kernel/simple-upscope.test.ts",
         "test/kernel/slow-fast.test.ts",
         "test/kernel/slug-triage.test.ts",
         "test/kernel/spike-report-check.test.ts",
@@ -738,6 +743,8 @@
         "test/kernel/task-deps.test.ts",
         "test/kernel/task-design-pm.test.ts",
         "test/kernel/task-design.test.ts",
+        "test/kernel/task-expansion.test.ts",
+        "test/kernel/task-holds.test.ts",
         "test/kernel/task-order.test.ts",
         "test/kernel/task-related-intent-slugs.test.ts",
         "test/kernel/tasks-unreadable.test.ts",

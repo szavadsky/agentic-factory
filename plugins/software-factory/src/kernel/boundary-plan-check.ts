@@ -6,6 +6,7 @@
  * result, or leaves the consult to the architect's gate.
  */
 import { boundaryPassPlan } from "./boundary-context.js";
+import { activeEpics, pendingCall } from "./architect-call.js";
 import { dagExhausted } from "./boundary-gate.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
@@ -40,6 +41,11 @@ type GateFn = (architect?: string) => ReturnType<typeof consultGate>;
 function isForcedConsult(context: ConsultContext): boolean {
   if (context.opts.relaunch) return true;
   if ((context.opts.drainedEpics?.length ?? 0) > 0) return true;
+  return context.steers.some((steer) => steer.urgent);
+}
+
+/** Whether an urgent steer is waiting to be delivered. */
+function isForcedSteer(context: ConsultContext): boolean {
   return context.steers.some((steer) => steer.urgent);
 }
 
@@ -269,6 +275,16 @@ export async function runBoundaryPlanCheck(
 ): Promise<PlanCheckPass> {
   const { runtime } = context;
   const plan = await runtime.store.plans.exists();
+  const call = pendingCall(context.records, activeEpics(context.state));
+  if (call) {
+    if (
+      call.mode === "brief" &&
+      context.forArchitect.length === 0 &&
+      !isForcedSteer(context)
+    )
+      return { consult: false };
+    return forcedCheck(context, plan);
+  }
   // Each scope owns its `planCheckRounds` budget: an epic that spent its
   // rounds is skipped here instead of starving the top turn, and the goal
   // check still runs on its own budget.

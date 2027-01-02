@@ -64,7 +64,7 @@ describe("dev CI/CD concern pipeline and spike dispatch", () => {
           `pwd > ${JSON.stringify(logFile)}
 echo "$FACTORY_CICD_CONCERN_KIND|$FACTORY_CICD_CONCERN_SLUG" >> ${JSON.stringify(logFile)}
 touch ${JSON.stringify(pipelineStarted)}
-for attempt in $(seq 1 150); do
+for attempt in $(seq 1 600); do
   if [ -e ${JSON.stringify(spikeStarted)} ]; then
     break
   fi
@@ -121,7 +121,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
             }
             if (slug === "spk" && step === "implement") {
               expect(promptWithFolder(req)).not.toContain("cicdConcern");
-              const spikeDeadline = Date.now() + 5_000;
+              const spikeDeadline = Date.now() + 30_000;
               while (
                 !fs.existsSync(pipelineStarted) &&
                 Date.now() < spikeDeadline

@@ -13,6 +13,7 @@ import {
   withUnrunGates,
 } from "./baseline.js";
 import { cutPreexisting } from "./cut-gates.js";
+import { defineOutcomeSchemaVar } from "./flow-context-outcome-schema.js";
 import { flowStepById } from "./flow-steps.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import { followUpShrinkNote } from "./follow-up-review-verdicts.js";
@@ -25,6 +26,7 @@ import {
   lastMergeChecks,
   lastReview,
   lastSettler,
+  qaReportPath,
   validateReviewOutcomes,
 } from "./flow-context-history.js";
 import { attributedFailures, checksAttributed } from "./gate-predicates.js";
@@ -32,13 +34,11 @@ import { formatFailingChecks, newGateFailures } from "./gates.js";
 import { gateCommandsText, resolveGates } from "./infra.js";
 import { openUpscopeRaiseText } from "./integrate/upscope-concern.js";
 import { flowStepOutcomeContract } from "./outcome.js";
-import { outcomeExampleVar } from "./outcome-example.js";
 import {
   outcomeSchemaPathForGoal,
   outcomeSchemaTakes,
   taskOutcomeSchema,
 } from "./outcome-schemas.js";
-import { outputKindForName } from "./output-kind.js";
 import { multirepoNote, repoWorktreesText } from "./prompt-worktrees.js";
 import {
   CHECK_HANDOFF_DEFAULTS,
@@ -55,6 +55,7 @@ import {
   launchCounts,
 } from "./review.js";
 import { slowGatesText } from "./slow-fast.js";
+import { simpleUpscopeAsk } from "./simple-upscope.js";
 import { spikeReportPath } from "./spike-report-ref.js";
 import { stoppedTaskSettlerStep } from "./pending-signal.js";
 import { stoppedTaskSettlerSignalKey } from "./stopped-task-settler-fragments.js";
@@ -368,6 +369,7 @@ export function promptVars(
   state?: TaskState,
   stepId?: string,
   repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
+  tasks?: readonly TaskFile[],
 ): Record<string, string> {
   const handoff = readHandoff(
     records,
@@ -381,6 +383,8 @@ export function promptVars(
   const step = stepId ? flowStepById(flow, stepId) : undefined;
   const lastAgent =
     step !== undefined && agentSteps(flow).at(-1)?.id === step.id;
+  const firstAgent =
+    step !== undefined && agentSteps(flow).at(0)?.id === step.id;
   const vars: Record<string, string> = {};
   Object.defineProperties(
     vars,
@@ -398,6 +402,9 @@ export function promptVars(
   );
   const shrinkNote = followUpShrinkNote(records, task.slug);
   vars.resume_note = shrinkNote ? `tech lead shrank scope: ${shrinkNote}` : "";
+  defineLazyPromptVar(vars, "qa_report_path", () =>
+    qaReportPath(runtime, records, task, flow, step),
+  );
   defineLazyPromptVar(vars, "base_gates", () =>
     formatBaseGates(
       withUnrunGates(
@@ -431,6 +438,9 @@ export function promptVars(
     lastAgent && outcomeSchemaTakes(contractOf().schema, "ending")
       ? standaloneUpscopeAsk(runtime, task, records)
       : "",
+  );
+  defineLazyPromptVar(vars, "simple_upscope", () =>
+    firstAgent ? simpleUpscopeAsk(task, tasks ?? [task], records) : "",
   );
   defineLazyPromptVar(vars, "findings", () => {
     if (
@@ -467,24 +477,7 @@ export function promptVars(
     "front_pack",
     () => frontPack(runtime, task, records) ?? "",
   );
-  defineLazyPromptVar(vars, "outcome_schema", () => {
-    const contract = contractOf();
-    const askFields = [
-      ...contract.extraFields,
-      ...(task.kind === "development" &&
-      outcomeSchemaTakes(contract.schema, "cicdConcern")
-        ? ["cicdConcern"]
-        : []),
-    ];
-    return outcomeExampleVar(
-      step?.prompt ?? "implementer",
-      contract.output !== undefined
-        ? outputKindForName(contract.output, contract.schema)
-        : (contract.expectation ?? "any"),
-      contract.schema,
-      askFields,
-    );
-  });
+  defineOutcomeSchemaVar(vars, task, step, contractOf);
   defineLazyPromptVar(vars, "outcome_schema_path", () =>
     outcomeSchemaPathForGoal(contractOf().schema, runtime.paths?.goalDir),
   );

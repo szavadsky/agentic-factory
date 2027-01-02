@@ -8,7 +8,10 @@ import { FakeHarness } from "../../src/harness/fake/index.js";
 import { commitTaskRepos } from "../../src/kernel/flow-commit.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import type { GateLoad } from "../../src/kernel/gates-types.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import {
+  declarationsOrThrow,
+  semaphoreLimits,
+} from "../../src/kernel/semaphores.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
@@ -283,7 +286,7 @@ function gateRunsAcrossWorktreesPart5() {
         fake: new FakeHarness({ id: "fake" }),
       });
       const [gateA, gateB] = runtime.configs.repo.gates;
-      const semaphores = semaphoresFor(runtime.configs);
+      const semaphores = semaphoreLimits(declarationsOrThrow(runtime.configs));
       const tree = repo.createWorktree("probe-a");
 
       const [a, b] = await Promise.all([

@@ -23,7 +23,7 @@ import { implementerVars } from "./tier-fallback-helpers.js";
 
 const modulePath = (rel: string): string => path.resolve(import.meta.dir, rel);
 const STORE_MODULE = modulePath("../../src/core/lease-store.ts");
-const SEMAPHORES_MODULE = modulePath("../../src/core/semaphores.ts");
+const SEMAPHORES_MODULE = modulePath("../../src/kernel/semaphores.ts");
 const GATES_MODULE = modulePath("../../src/kernel/gates.ts");
 const CONFIG_MODULE = modulePath("../../src/kernel/config.ts");
 const SEMAPHORE_LEASES_MODULE = modulePath(
@@ -95,11 +95,8 @@ import { loadConfigs } from ${JSON.stringify(CONFIG_MODULE)};
 import { configuredSemaphoreLease } from ${JSON.stringify(
       SEMAPHORE_LEASES_MODULE,
     )};
-import { Semaphores } from ${JSON.stringify(SEMAPHORES_MODULE)};
+import { semaphoreLimits } from ${JSON.stringify(SEMAPHORES_MODULE)};
 import { runDeclaredGate } from ${JSON.stringify(GATES_MODULE)};
-const sems = new Semaphores(${JSON.stringify(
-      semaphores.map((sem) => ({ name: sem, max: 1 })),
-    )});
 const configs = loadConfigs(process.cwd());
 const { check, res } = await runDeclaredGate(
   process.cwd(),
@@ -109,7 +106,7 @@ const { check, res } = await runDeclaredGate(
     semaphores: ${JSON.stringify(semaphores)},
     timeoutSec: 10,
   },
-  sems,
+  semaphoreLimits(${JSON.stringify(semaphores.map((name) => ({ name, max: 1 })))}),
   undefined,
   undefined,
   undefined,
@@ -234,6 +231,7 @@ await lease.release();
           expect(step?.max).toBe(1);
           release.resolve();
           await turn;
+          slot.release();
           const result = await childOutput(child);
           expect(result.code).toBe(0);
           const parsed = JSON.parse(result.stdout.trim()) as {

@@ -7,9 +7,9 @@ import {
   resolveLeasePriority,
 } from "../core/lease-priority.js";
 import type { Lease } from "../core/lease-store-types.js";
+import { LeaseAbortedError } from "../core/lease-store.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { AcquireAborted } from "../core/semaphores.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
@@ -315,7 +315,7 @@ export async function runGates(
     gates?: readonly GateConfig[];
     /** Set false to run without the CI/CD skip list (baseline). */
     skips?: boolean;
-    /** Absent reads the launch's, whose abort then throws AcquireAborted. */
+    /** Absent reads the launch's, whose abort then throws LeaseAbortedError. */
     signal?: AbortSignal;
     /** The task the gates run for: its own CI/CD skip entries stay off. */
     owner?: string;
@@ -348,7 +348,7 @@ export async function runGates(
     only === undefined
       ? declared
       : declared.filter((gate) => only.has(gate.id));
-  const semaphores = gateLimitSnapshot(configs, gates);
+  const semaphores = gateLimitSnapshot(configs);
   const gateLease: GateLeaseOptions = {
     declaredIn: configs.files?.repo,
     resolve: (name) =>
@@ -377,12 +377,13 @@ export async function runGates(
         results.push(gateWaitInfraCheck(gate, error));
         continue;
       }
-      if (error instanceof AcquireAborted) break;
+      if (error instanceof LeaseAbortedError) break;
       throw error;
     }
   }
   // A partial list must never be judged: the launch's abort ends the caller too.
-  if (opts.signal === undefined && signal?.aborted) throw new AcquireAborted();
+  if (opts.signal === undefined && signal?.aborted)
+    throw new LeaseAbortedError();
   return results;
 }
 

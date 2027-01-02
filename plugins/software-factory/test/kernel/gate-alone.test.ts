@@ -12,7 +12,7 @@ import {
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { semaphoreLimits } from "../../src/kernel/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { hostFaultFingerprint } from "../../src/kernel/infra-fingerprint.js";
@@ -29,9 +29,9 @@ import { waitUntil } from "./pm-flight-helpers.js";
 import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 const GATES_MODULE = path.resolve(import.meta.dir, "../../src/kernel/gates.ts");
-const SEMAPHORES_MODULE = path.resolve(
+const KERNEL_SEMAPHORES_MODULE = path.resolve(
   import.meta.dir,
-  "../../src/core/semaphores.ts",
+  "../../src/kernel/semaphores.ts",
 );
 const LEASE_STORE_MODULE = path.resolve(
   import.meta.dir,
@@ -247,7 +247,7 @@ describe("gate run alone across processes", () => {
           `echo entered > ${shellQuote(aloneMarker)}; while [ ! -f ${shellQuote(goFile)} ]; do sleep 0.05; done`,
           { semaphores: ["tests-gate"] },
         ),
-        new Semaphores([{ name: "tests-gate", max: 2 }]),
+        semaphoreLimits([{ name: "tests-gate", max: 2 }]),
       );
 
       await waitFor(
@@ -261,8 +261,8 @@ describe("gate run alone across processes", () => {
       const second = spawnBun(
         `
         import { runDeclaredGate } from ${JSON.stringify(GATES_MODULE)};
-        import { Semaphores } from ${JSON.stringify(SEMAPHORES_MODULE)};
-        const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
+        import { semaphoreLimits } from ${JSON.stringify(KERNEL_SEMAPHORES_MODULE)};
+        const semaphores = semaphoreLimits([{ name: "tests-gate", max: 2 }]);
         const { check } = await runDeclaredGate(
           ${JSON.stringify(secondDir)},
           {
@@ -292,7 +292,7 @@ describe("gate run alone across processes", () => {
         runDeclaredGate(
           secondDir,
           { id: "timeout-probe", semaphores: ["tests-gate"], command: "true" },
-          new Semaphores([{ name: "tests-gate", max: 2 }]),
+          semaphoreLimits([{ name: "tests-gate", max: 2 }]),
           undefined,
           undefined,
           undefined,
@@ -334,7 +334,7 @@ describe("gate run alone across processes", () => {
     );
     await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD");
 
-    const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
+    const semaphores = semaphoreLimits([{ name: "tests-gate", max: 2 }]);
     try {
       await withLeaseDb(dbPath, async () => {
         const { check } = await runDeclaredGate(
@@ -357,7 +357,7 @@ describe("gate run alone across processes", () => {
         expect(
           typeof (check.details as { gateWallMs?: number }).gateWallMs,
         ).toBe("number");
-        expect(semaphores.held("tests-gate")).toBe(0);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(1);
       });
     } finally {
       const stdin = holder.stdin as FileSink;
@@ -405,7 +405,7 @@ describe("gate run alone across processes", () => {
           `echo entered > ${shellQuote(aloneMarker)}; while [ ! -f ${shellQuote(goFile)} ]; do sleep 0.05; done`,
           { semaphores: ["tests-gate"] },
         ),
-        new Semaphores([{ name: "tests-gate", max: 2 }]),
+        semaphoreLimits([{ name: "tests-gate", max: 2 }]),
       );
 
       await waitFor(
@@ -421,8 +421,8 @@ describe("gate run alone across processes", () => {
       const second = spawnBun(
         `
         import { runDeclaredGate } from ${JSON.stringify(GATES_MODULE)};
-        import { Semaphores } from ${JSON.stringify(SEMAPHORES_MODULE)};
-        const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
+        import { semaphoreLimits } from ${JSON.stringify(KERNEL_SEMAPHORES_MODULE)};
+        const semaphores = semaphoreLimits([{ name: "tests-gate", max: 2 }]);
         const { check } = await runDeclaredGate(
           ${JSON.stringify(secondDir)},
           {

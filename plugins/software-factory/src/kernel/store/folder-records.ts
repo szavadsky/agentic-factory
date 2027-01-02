@@ -213,16 +213,14 @@ export function outcomeRecordDir(file: string): string | undefined {
   }
 }
 
-/**
- * Merge a record's started and ended halves, reading a retired step name as
- * its current one. A dropped session is deleted outright, not left behind.
- */
+/** Merges a record's halves under its current step name; a dropped session is deleted outright. */
 function mergeRecord(
   started: StepRecord,
   ended: RecordEnd & { endedAt?: string },
 ): StepRecord {
   const record: StepRecord = { ...started, ...ended };
-  if (record.step === "plancheck") record.step = "techlead";
+  if (record.step === "plancheck")
+    Object.assign(record, { step: "techlead", folderStep: "plancheck" });
   if (ended.sessionDropped === true) delete record.session;
   return record;
 }

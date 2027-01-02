@@ -46,9 +46,3 @@ export interface SemaphoreDeclaration {
 
 /** Returns one holder's counts; a second call is a no-op. */
 export type Release = () => void;
-
-/** A hold on one or more slots: `release` drops the whole hold, while `releaseNames` releases only the still-held subset of the names given. */
-export interface SlotHold {
-  release: Release;
-  releaseNames(names: Iterable<string>): void;
-}

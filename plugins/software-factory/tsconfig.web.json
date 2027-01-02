@@ -13,6 +13,7 @@
     "src/dashboard/view-types.ts",
     "test/dashboard/web-client.test.ts",
     "test/dashboard/web-pages-turns.test.ts",
+    "test/dashboard/web-transcript-route.test.ts",
     "test/dashboard/web-pages-work.test.ts",
     "test/dashboard/web-pages-numbers.test.ts",
     "test/dashboard/web-pages-numbers-fixture.ts",

@@ -111,7 +111,7 @@ aliases:
 
   pack-preparer: { alias: ember-omp }
 
-  tech-lead: { alias: deepseek-omp }
+  tech-lead: { alias: escalation }
 
   assess: { alias: ember-free }
 

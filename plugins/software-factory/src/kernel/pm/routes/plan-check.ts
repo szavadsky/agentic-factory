@@ -99,7 +99,6 @@ async function runPlanCheckLadder(
       taskSnapshot: setup.taskSnapshot,
       baselineKeys: setup.baselineKeys,
       followUps: opts.followUps,
-      concernTexts: texts,
       scope: opts.scope,
     };
     const result = await runPmTurn(runtime, turnOpts, target, {

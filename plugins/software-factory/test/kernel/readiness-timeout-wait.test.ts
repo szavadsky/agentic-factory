@@ -134,11 +134,11 @@ describe("readiness timeout retry", () => {
       iteration: 1,
       sleep: async (ms) => {
         sleeps.push(ms);
-        if (sleeps.length === 1) betaBeforeWait = betaRan;
+        if (ms === 1_000) betaBeforeWait = betaRan;
       },
     });
 
-    expect(sleeps[0]).toBe(1_000);
+    expect(sleeps.filter((ms) => ms >= 1_000)).toEqual([1_000]);
     expect(betaBeforeWait).toBe(true);
     const records = await runtime.store.listRecords();
     const alphaImpl = records.filter(

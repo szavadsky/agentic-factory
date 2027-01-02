@@ -1,6 +1,6 @@
 /** The steward wave entry point. */
 
-import { AcquireAborted } from "../../core/semaphores.js";
+import { LeaseAbortedError } from "../../core/lease-store.js";
 import { isOutageFault } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
 import type { derive } from "../derive.js";
@@ -50,7 +50,7 @@ export async function runSteward(
     return await runStewardWave(runtime, iteration, opts);
   } catch (error) {
     // The launch's abort ended a goal-head gate: nothing was judged.
-    if (!(error instanceof AcquireAborted)) throw error;
+    if (!(error instanceof LeaseAbortedError)) throw error;
     return cancelledResult([], [], [], []);
   }
 }

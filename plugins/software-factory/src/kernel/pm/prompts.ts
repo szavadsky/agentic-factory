@@ -263,10 +263,17 @@ function existingTaskLine(
   task: TaskFile,
   runningNow: boolean,
 ): string {
-  const status = state.tasks[task.slug]?.status ?? "new";
+  const derived = state.tasks[task.slug];
+  const status = derived?.status ?? "new";
   const statusLabel = runningNow ? `${status} (running)` : status;
   const deps = task.deps.join(",") || "none";
-  return `- ${task.slug} | ${statusLabel} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}`;
+  const note =
+    derived?.onHold !== undefined
+      ? ` | on hold: ${derived.onHold}`
+      : derived?.deferred !== undefined
+        ? ` | deferred: ${derived.deferred}`
+        : "";
+  return `- ${task.slug} | ${statusLabel} | ${materialHash(task).slice(0, 10)} | deps: ${deps}${provenanceNote(task.source)}${note}`;
 }
 
 function provenanceNote(source: string): string {

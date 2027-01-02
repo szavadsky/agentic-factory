@@ -13,10 +13,11 @@ import {
 } from "../../src/kernel/flow-context.js";
 import { strandedFrontSession } from "../../src/kernel/front-type.js";
 import { latchPool } from "../../src/kernel/quota-pools.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import { acquireLease } from "../../src/core/lease-store.js";
 import { latchFailedTier } from "../../src/kernel/tier-latch.js";
 import { tryAcquireAgentSlot } from "../../src/kernel/turn-slots.js";
 import { task } from "./helpers.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
 import { failedOutcome, stepRec } from "./retry-alternate-fixtures.js";
 import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
@@ -150,15 +151,29 @@ function registerAdmissionTests(): void {
   it("waits for a busy session leg instead of admitting another leg", async () => {
     const t = await tierRuntime(crossHarness);
     const resumed = target(t, sessionOn("b", "mb", t.repo.dir));
-    const busy = semaphoresFor(t.runtime.configs).tryAcquire(["pool-b"]);
-    expect(busy).toBeDefined();
-    expect(tryAcquireAgentSlot(t.runtime, resumed, [])).toBeUndefined();
-
-    busy!();
-    const lease = tryAcquireAgentSlot(t.runtime, resumed, []);
-    expect(lease?.target.model.id).toBe("mb");
-    expect(lease && models(lease.target)).toEqual(["mb", "ma"]);
-    lease?.release();
+    const dbPath = path.join(t.repo.dir, "leases.sqlite");
+    await withLeaseDb(dbPath, async () => {
+      const busy = await acquireLease(
+        {
+          semaphores: [{ name: "pool-b", max: 1, declaredIn: "run.yaml" }],
+          priority: 0,
+          waitLimitMs: 5000,
+        },
+        { dbPath },
+      );
+      try {
+        expect(
+          await tryAcquireAgentSlot(t.runtime, resumed, []),
+        ).toBeUndefined();
+        await busy.release();
+        const lease = await tryAcquireAgentSlot(t.runtime, resumed, []);
+        expect(lease?.target.model.id).toBe("mb");
+        expect(lease && models(lease.target)).toEqual(["mb", "ma"]);
+        lease?.release();
+      } finally {
+        await busy.release();
+      }
+    });
   });
 }
 

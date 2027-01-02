@@ -31,8 +31,12 @@ export type AcceptanceProcess = Pick<
 /** What the step checks need of a runtime; a `KernelRuntime` is one. */
 export interface StepEnv {
   store: ArtifactStore;
-  configs: { process: AcceptanceProcess };
-  paths: Pick<GoalPaths, "goalDir" | "goalCheckout">;
+  configs: {
+    process: AcceptanceProcess & Partial<Pick<ProcessConfig, "recordsGrant">>;
+  };
+  /** The offline check knows no records root. */
+  paths: Pick<GoalPaths, "goalDir" | "goalCheckout"> &
+    Partial<Pick<GoalPaths, "recordsRoot">>;
   limits: Pick<Limits, "parkAmends">;
 }
 
@@ -69,7 +73,8 @@ export type StepCheck =
   | { kind: "plan-return"; findings: PlanReviewOutcome }
   | { kind: "front-types" }
   | { kind: "intent"; turn: IntentTurn }
-  | { kind: "infra-incident" };
+  | { kind: "infra-incident" }
+  | { kind: "concern-dismissals"; concernIds: readonly string[] };
 
 /** The plan a continuing architect turn owes an edit, as it stood before. */
 export interface PlanEdit {

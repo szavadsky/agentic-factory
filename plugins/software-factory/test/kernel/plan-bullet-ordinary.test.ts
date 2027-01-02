@@ -218,7 +218,6 @@ describe("ordinary revision demands on predecessors (pure)", () => {
         before: new Map([["alpha", baseText]]),
         tasks: [folded],
         keys: new Set(["c1"]),
-        texts: new Map([["c1", "some text"]]),
         taskTypes: undefined,
       });
     expect(

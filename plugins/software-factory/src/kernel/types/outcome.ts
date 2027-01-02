@@ -2,7 +2,12 @@
 
 import { z } from "zod";
 import { isJsonObject } from "../../core/json.js";
+import { executionReviewSchema } from "./execution-review.js";
 import { gateAdjudicationSchema } from "./gate-adjudication.js";
+import {
+  optionalOutcomeSlugSchema,
+  outcomeSlugSchema,
+} from "./outcome-slug.js";
 
 /** Contract version stamped on new outcome records; unversioned records are legacy. */
 export const OUTCOME_CONTRACT_VERSION = 2;
@@ -67,6 +72,12 @@ const debtClosedEntrySchema = z.object({
   reason: z.string().min(1),
 });
 
+/** One concern's dismissal: the cited concern's id, and why the concern is not valid. */
+const concernDismissalSchema = z.object({
+  id: z.string().min(1),
+  reason: z.string().min(1),
+});
+
 /** One steer's answer: the pending steer's id, and the architect's answer. */
 export const steerAnswerSchema = z.object({
   steer: z.string().min(1),
@@ -96,26 +107,6 @@ export const steerRouteEntrySchema = z.object({
   answer: z.string().optional(),
   epics: z.array(z.string().min(1)).min(1).optional(),
 });
-
-/**
- * Strips markdown code ticks and surrounding whitespace from a slug.
- * Empty after stripping is rejected by the schema.
- */
-export function normalizeSlug(raw: string): string {
-  return raw.replace(/^[\s`]+|[\s`]+$/g, "");
-}
-
-/** Schema that normalises a slug string at the schema boundary. */
-export const outcomeSlugSchema = z.preprocess(
-  (val) => (typeof val === "string" ? normalizeSlug(val) : val),
-  z.string().min(1),
-);
-
-/** Schema that normalises an optional slug string at the schema boundary. */
-const optionalOutcomeSlugSchema = z.preprocess(
-  (val) => (typeof val === "string" ? normalizeSlug(val) : val),
-  z.string().min(1).optional(),
-);
 
 /**
  * What the PM does with one parked slug: amend keeps the slug (a new
@@ -239,62 +230,6 @@ export const planCheckSchema = z.object({
 });
 export type PlanCheck = z.infer<typeof planCheckSchema>;
 export type PlanCheckVerdict = PlanCheck["verdict"];
-
-/**
- * The tech lead's execution review: the reasons for the task files he
- * delivered, his decisions on concerns, and how much of the architect he needs
- * once nothing else can start.
- */
-export const executionReviewSchema = z
-  .object({
-    decisions: z
-      .array(
-        z.object({
-          slug: outcomeSlugSchema,
-          decision: z.enum([
-            "first",
-            "change",
-            "hold",
-            "release",
-            "add",
-            "cancel",
-          ]),
-          reason: z.string().trim().min(1),
-        }),
-      )
-      .default([]),
-    concerns: z
-      .array(
-        z.object({
-          id: z.string().trim().min(1),
-          action: z.enum(["task", "resolve", "dismiss", "architect"]),
-          slug: outcomeSlugSchema.optional(),
-          reason: z.string().trim().min(1),
-        }),
-      )
-      .default([]),
-    consult: z.enum(["none", "brief", "full"]),
-    ask: z.string().trim().min(1).optional(),
-  })
-  .superRefine((review, ctx) => {
-    if (review.consult !== "none" && review.ask === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        message: `consult "${review.consult}" needs \`ask\`: the decisions the architect has to take`,
-        path: ["ask"],
-      });
-    }
-    review.concerns.forEach((concern, index) => {
-      if (concern.action === "task" && concern.slug === undefined) {
-        ctx.addIssue({
-          code: "custom",
-          message: `concern "${concern.id}" goes into a task but names no \`slug\``,
-          path: ["concerns", index, "slug"],
-        });
-      }
-    });
-  });
-export type ExecutionReview = z.infer<typeof executionReviewSchema>;
 
 /**
  * One plan-check follow-up the PM routed: `continue` carries the tech lead's
@@ -432,6 +367,7 @@ export const baseOutcomeSchema = z.object({
 export const taskOutcomeBaseSchema = z.object({
   ...sharedOutcomeFields,
   ending: taskEndingSchema,
+  concernDismissals: z.array(concernDismissalSchema).optional(),
 });
 
 /** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
@@ -479,6 +415,7 @@ export const outcomeSchema = z
     ...sharedOutcomeFields,
     status: z.enum(["done", "blocked", "failed"]).optional(),
     ending: taskEndingSchema.optional(),
+    concernDismissals: z.array(concernDismissalSchema).optional(),
     ...outcomeRoleFields,
   })
   .superRefine((value, ctx) => {

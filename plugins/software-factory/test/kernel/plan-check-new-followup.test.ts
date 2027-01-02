@@ -338,13 +338,15 @@ describe("plan-check new follow-up routing", () => {
     }
   });
 
-  it("refuses a continued new task whose brief lacks the cited text", async () => {
-    const { repo, taskPath, result } = await routeCited((key) => ({
+  it("expands a cited concern into a continued new task's brief", async () => {
+    const { repo, taskPath, result, concern } = await routeCited((key) => ({
       concerns: [key],
     }));
     try {
-      expect(result.status).toBe("exhausted");
-      expect(fs.existsSync(taskPath)).toBe(false);
+      expect(result.status).toBe("routed");
+      const made = parseTaskFile(fs.readFileSync(taskPath, "utf8"), "gamma");
+      expect(made.body).toContain(concern.text);
+      expect(made.body).toContain(FOLD_VALIDITY_ASK);
     } finally {
       cleanupFlowRepo(repo);
     }

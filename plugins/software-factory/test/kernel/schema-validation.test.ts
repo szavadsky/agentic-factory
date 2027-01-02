@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { writeKernelSchemas } from "../../src/kernel/schemas.js";
 import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { runValidate } from "../helpers/validate.js";
@@ -99,6 +100,7 @@ describe("schema validation", () => {
   schemaValidationPart3();
   schemaValidationInfra();
   schemaValidationPart4();
+  schemaValidationGeneratedSchemas();
 });
 
 describe("schema validation: one check list", () => {
@@ -351,5 +353,57 @@ function schemaValidationPart4() {
     const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain("not present");
+  });
+}
+
+function packageWithGeneratedSchemas(): string {
+  const pkg = path.join(root, "generated-schemas-package");
+  removeTreeSync(pkg);
+  fs.mkdirSync(path.join(pkg, "config", "schemas"), { recursive: true });
+  writeKernelSchemas(path.join(pkg, "config", "schemas"));
+  return pkg;
+}
+
+async function runPackageSchemas(pkg: string): Promise<SchemaRun> {
+  return runSchemaCheck(pkg, {
+    FACTORY_REPO_ROOT: root,
+    FACTORY_TREE_ROOT: undefined,
+    FACTORY_RUN_CONFIG: undefined,
+  });
+}
+
+function schemaValidationGeneratedSchemas() {
+  it("passes when config/schemas matches what factory schemas generates", async () => {
+    freshCase();
+    const result = await runPackageSchemas(packageWithGeneratedSchemas());
+    expect(result.code).toBe(0);
+  });
+
+  it("fails when a committed kernel schema differs from what factory schemas generates", async () => {
+    freshCase();
+    const pkg = packageWithGeneratedSchemas();
+    const schemaPath = path.join(
+      pkg,
+      "config",
+      "schemas",
+      "process.schema.json",
+    );
+    fs.appendFileSync(schemaPath, "\n");
+    const result = await runPackageSchemas(pkg);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(schemaPath);
+  });
+
+  it("fails when a generated kernel schema is missing or unexpected", async () => {
+    freshCase();
+    const pkg = packageWithGeneratedSchemas();
+    const missingPath = path.join(pkg, "config", "schemas", "task.schema.json");
+    const strayPath = path.join(pkg, "config", "schemas", "stray.schema.json");
+    removeTreeSync(missingPath);
+    fs.writeFileSync(strayPath, "{}\n");
+    const result = await runPackageSchemas(pkg);
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(missingPath);
+    expect(result.output).toContain(strayPath);
   });
 }

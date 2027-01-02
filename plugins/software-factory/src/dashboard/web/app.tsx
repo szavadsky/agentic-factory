@@ -228,7 +228,7 @@ function resolveRoute(path: string, navigate: (to: string) => void) {
       active: "tasks",
       content:
         segments[1] !== undefined ? (
-          <TaskDetailPage slug={segments[1]} />
+          <TaskDetailPage key={segments[1]} slug={segments[1]} />
         ) : (
           <TasksPage
             onOpenTask={(slug) =>
@@ -240,11 +240,12 @@ function resolveRoute(path: string, navigate: (to: string) => void) {
   }
   if (head === "agents") return { active: "agents", content: <AgentsPage /> };
   if (head === "transcripts") {
+    const id = segments.slice(1).join("/");
     return {
       active: "transcripts",
       content:
         segments[1] !== undefined ? (
-          <TranscriptDetailPage id={segments.slice(1).join("/")} />
+          <TranscriptDetailPage key={id} id={id} />
         ) : (
           <TranscriptsPage />
         ),
@@ -266,7 +267,7 @@ function resolveRoute(path: string, navigate: (to: string) => void) {
       active: "agents",
       content:
         segments[1] !== undefined ? (
-          <RecordDetailPage id={segments[1]} />
+          <RecordDetailPage key={segments[1]} id={segments[1]} />
         ) : (
           <RecordsPage />
         ),

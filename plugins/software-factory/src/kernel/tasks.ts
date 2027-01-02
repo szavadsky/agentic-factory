@@ -2,7 +2,13 @@ import { z } from "zod";
 import { isJsonObject } from "../core/json.js";
 import { milestoneMembers } from "./derive/shared.js";
 import { parseRecord } from "./findings.js";
-import { cycleFindings, deadDepFindings, depFindings } from "./task-deps.js";
+import {
+  cycleFindings,
+  deadDepFindings,
+  deferredDepFindings,
+  deferredSlugs,
+  depFindings,
+} from "./task-deps.js";
 import { fixesSchema } from "./task-fixes.js";
 import { splitTaskFrontmatter } from "./task-frontmatter.js";
 
@@ -252,6 +258,21 @@ export function parseTaskFile(
   };
 }
 
+export function tryParseTaskFile(
+  text: string | undefined,
+  slug: string,
+  taskTypes: Record<string, TaskTypeDefinition> | undefined,
+): TaskFile | undefined {
+  if (text === undefined) {
+    return undefined;
+  }
+  try {
+    return parseTaskFile(text, slug, taskTypes);
+  } catch {
+    return undefined;
+  }
+}
+
 /** The statuses that still have work left; every other status is history. */
 const LIVE_STATUSES: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
   "pending",
@@ -363,6 +384,8 @@ export function validateTaskGraph(
     status?: ReadonlyMap<string, TaskStatus>;
     /** Terminal evidence: deps and bases are history, so only fields are checked. */
     archived?: boolean;
+    deferred?: ReadonlySet<string>;
+    state?: Pick<State, "tasks">;
   } = {},
 ): string[] {
   const findings: string[] = [];
@@ -378,7 +401,26 @@ export function validateTaskGraph(
       ...baseFindings(task, bySlug, opts.status),
     );
   }
-  if (opts.status) findings.push(...deadDepFindings(tasks, opts.status));
+  if (opts.status) {
+    const status = opts.status;
+    findings.push(...deadDepFindings(tasks, status));
+    const deferred =
+      opts.deferred ??
+      (opts.state !== undefined
+        ? deferredSlugs(tasks, opts.state)
+        : new Set(
+            tasks
+              .filter(
+                (task) =>
+                  task.deferred !== undefined &&
+                  task.onHold === undefined &&
+                  (status.get(task.slug) === undefined ||
+                    status.get(task.slug) === "pending"),
+              )
+              .map((task) => task.slug),
+          ));
+    findings.push(...deferredDepFindings(tasks, status, deferred));
+  }
   findings.push(...cycleFindings(bySlug, milestones));
   return [...new Set(findings)];
 }

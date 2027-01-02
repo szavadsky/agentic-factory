@@ -1,5 +1,6 @@
 {
   "concerns": "the undisposed concern list",
+  "consult_ask": "the tech lead's question and the tasks on hold",
   "context_map_sections": "the turn context map sections",
   "current_infra": "infra.yaml",
   "dep_findings": "dependency findings",
@@ -19,5 +20,6 @@
   "steer": "a pending steer",
   "steers": "pending steers",
   "task_changes": "the open task change list",
+  "task_fit": "what the task builds on, who waits for it and what runs beside it",
   "technical_findings": "the technical findings list"
 }

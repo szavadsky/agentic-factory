@@ -10,7 +10,8 @@ import {
   deriveConcerns,
   isConcernDismissed,
 } from "./concern-dispositions.js";
-import { reviewOutput } from "./output-kind.js";
+import { allFlowSteps } from "./flow-steps.js";
+import { qaOutput, reviewOutput } from "./output-kind.js";
 import { isSettlerRecord } from "./pending-signal.js";
 import { formatFixDispositions, formatReviewFindings } from "./record.js";
 import { bySeq } from "./record-time.js";
@@ -21,7 +22,13 @@ import {
   validateRunBefore,
 } from "./review.js";
 import { answeringTurn } from "./review-pushback.js";
-import type { FlowDefinition, StepRecord, TaskFile } from "./types.js";
+import type {
+  FlowDefinition,
+  FlowStep,
+  KernelRuntime,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 
 /** The step's ended agent sessions for this task, oldest first. */
 export function resumePriors(
@@ -69,6 +76,45 @@ export function lastAcceptance(
     .filter((r) => r.slug === slug && verdictIds.has(r.step) && r.outcome)
     .sort(bySeq)
     .at(-1);
+}
+
+/** The latest ended QA turn in this revision that accepted the work. */
+function lastAcceptedQa(
+  records: StepRecord[],
+  slug: string,
+  flow: FlowDefinition,
+  revision: number,
+): StepRecord | undefined {
+  const qaIds = new Set(
+    allFlowSteps(flow)
+      .filter((step) => step.qa)
+      .map((s) => s.id),
+  );
+  return records
+    .filter(
+      (r) =>
+        r.slug === slug &&
+        r.endedAt &&
+        qaIds.has(r.step) &&
+        (r.revision ?? 0) === revision &&
+        r.outcome &&
+        qaOutput.qaReport(r.outcome)?.verdict === "accept",
+    )
+    .sort(bySeq)
+    .at(-1);
+}
+
+/** The latest accepted QA report's path, for review and adjudicator steps only. */
+export function qaReportPath(
+  runtime: KernelRuntime,
+  records: StepRecord[],
+  task: TaskFile,
+  flow: FlowDefinition,
+  step: FlowStep | undefined,
+): string {
+  if (!step || !(step.review || step.adjudicate)) return "";
+  const qa = lastAcceptedQa(records, task.slug, flow, task.revision);
+  return qa === undefined ? "" : runtime.store.records.file(qa, "outcome.yaml");
 }
 
 /** The latest productive agent turn: the fix whose dispositions a deferred review judges. */

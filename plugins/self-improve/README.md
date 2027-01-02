@@ -33,7 +33,8 @@ It ships ten things:
   preparer: friction, waste and interventions from the run that ended,
   each no-outcome turn attributed to containment, infra or agent failure,
   written beside the context pack, with `packSections` naming the sections
-  carried as one-line summary entries.
+  carried as one-line summary entries. It samples unworthy follow-ups,
+  returned dismissals and kernel-check false alarms.
 - `prompts/top/initial/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.

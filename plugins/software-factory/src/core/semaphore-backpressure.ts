@@ -1,6 +1,6 @@
 /**
- * Backpressure validation, cycle/inversion detection and hysteresis state
- * shared by the semaphore pool and config pre-flight.
+ * Backpressure validation and graph checks shared by the lease store and
+ * config pre-flight.
  */
 
 import type {
@@ -8,16 +8,6 @@ import type {
   SemaphoreBackpressureRule,
   SemaphoreDeclaration,
 } from "./semaphores-types.js";
-
-interface RuleEntry extends NormalizedBackpressureRule {
-  source: string;
-  active: boolean;
-}
-
-/** Stable key identifying one directed backpressure edge. */
-function backpressureKey(source: string, target: string): string {
-  return `${source}\0${target}`;
-}
 
 /** Normalizes an optional `limit` to 1 (at least one start always stays possible). */
 export function normalizeBackpressureRule(
@@ -191,130 +181,4 @@ export function validateBackpressureRule(
     );
   }
   return normalized;
-}
-
-function validateOneRule(
-  source: string,
-  rule: SemaphoreBackpressureRule,
-  declaredNames: ReadonlySet<string>,
-  seenTargets: Set<string>,
-): NormalizedBackpressureRule {
-  return validateBackpressureRule(source, rule, declaredNames, seenTargets);
-}
-
-/** Validates all backpressure rules across `declarations` and returns normalized entries. */
-function buildRuleMap(
-  declarations: readonly SemaphoreDeclaration[],
-  declaredNames: ReadonlySet<string>,
-): Map<string, RuleEntry> {
-  const entries = new Map<string, RuleEntry>();
-  for (const declaration of declarations) {
-    const rules = declaration.backpressure;
-    if (!rules || rules.length === 0) continue;
-    const seenTargets = new Set<string>();
-    for (const rule of rules) {
-      const normalized = validateOneRule(
-        declaration.name,
-        rule,
-        declaredNames,
-        seenTargets,
-      );
-      entries.set(backpressureKey(declaration.name, normalized.target), {
-        source: declaration.name,
-        ...normalized,
-        active: false,
-      });
-    }
-  }
-  const cycle = findBackpressureCycle(declarations);
-  if (cycle !== undefined) {
-    throw new Error(`backpressure cycle detected: ${cycle.join(" -> ")}`);
-  }
-  return entries;
-}
-
-function indexByTarget(
-  entries: ReadonlyMap<string, RuleEntry>,
-): Map<string, RuleEntry[]> {
-  const byTarget = new Map<string, RuleEntry[]>();
-  for (const entry of entries.values()) {
-    const list = byTarget.get(entry.target);
-    if (list !== undefined) list.push(entry);
-    else byTarget.set(entry.target, [entry]);
-  }
-  return byTarget;
-}
-
-/**
- * Tracks hysteresis state for all backpressure rules inside one `Semaphores`
- * pool. A rule activates when its source's queued count reaches `triggerAt`
- * and clears only once that count drops to or below `releaseAt`.
- */
-export class BackpressureState {
-  private entries: Map<string, RuleEntry>;
-  private byTarget: Map<string, RuleEntry[]>;
-
-  constructor(
-    declarations: readonly SemaphoreDeclaration[],
-    declaredNames: ReadonlySet<string>,
-  ) {
-    this.entries = buildRuleMap(declarations, declaredNames);
-    this.byTarget = indexByTarget(this.entries);
-  }
-
-  /**
-   * Validates and replaces rules atomically, preserving active hysteresis
-   * state for surviving `(source, target)` pairs. Returns true when an active
-   * rule was dropped so callers know to re-pump and notify waiters.
-   */
-  public retune(
-    declarations: readonly SemaphoreDeclaration[],
-    declaredNames: ReadonlySet<string>,
-  ): boolean {
-    const next = buildRuleMap(declarations, declaredNames);
-    for (const [key, entry] of next) {
-      const previous = this.entries.get(key);
-      if (previous !== undefined) entry.active = previous.active;
-    }
-    let droppedActive = false;
-    for (const [key, entry] of this.entries) {
-      if (entry.active && !next.has(key)) droppedActive = true;
-    }
-    this.entries = next;
-    this.byTarget = indexByTarget(next);
-    return droppedActive;
-  }
-
-  /** Evaluates hysteresis for every rule from current queued counts. */
-  public refresh(queuedCount: (name: string) => number): {
-    changed: boolean;
-    released: boolean;
-  } {
-    if (this.entries.size === 0) return { changed: false, released: false };
-    let changed = false;
-    let released = false;
-    for (const entry of this.entries.values()) {
-      const queued = queuedCount(entry.source);
-      if (!entry.active && queued >= entry.triggerAt) {
-        entry.active = true;
-        changed = true;
-      } else if (entry.active && queued <= entry.releaseAt) {
-        entry.active = false;
-        changed = true;
-        released = true;
-      }
-    }
-    return { changed, released };
-  }
-
-  /** Effective limit for `target`: never below 1 so one start always stays possible. */
-  public effectiveLimit(target: string, declaredMax: number): number {
-    const rules = this.byTarget.get(target);
-    if (rules === undefined) return declaredMax;
-    let limit = declaredMax;
-    for (const entry of rules) {
-      if (entry.active && entry.limit < limit) limit = entry.limit;
-    }
-    return Math.max(1, limit);
-  }
 }

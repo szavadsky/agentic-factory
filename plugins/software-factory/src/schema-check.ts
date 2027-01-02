@@ -38,6 +38,7 @@ import {
   gateTreeRoot,
   isExistingDir,
 } from "./kernel/gate-roots.js";
+import { kernelSchemaOutputs } from "./kernel/schemas.js";
 import { outcomeSchema } from "./kernel/types/outcome.js";
 import type { ProcessConfig } from "./kernel/types.js";
 
@@ -119,6 +120,47 @@ function validatePackage(gate: GateState, packageRoot: string): void {
     gate.missing.push(processFile);
   }
   validateHarnessProfiles(gate, [path.join(packageRoot, "config", "harness")]);
+  validateGeneratedSchemas(gate, packageRoot);
+}
+
+/**
+ * The generated kernel schemas under `config/schemas` must match what
+ * `kernelSchemaOutputs` generates from the current schemas; a missing,
+ * stale, or unexpected `.schema.json` file means the committed output
+ * needs regenerating.
+ */
+function validateGeneratedSchemas(gate: GateState, packageRoot: string): void {
+  const dir = path.join(packageRoot, "config", "schemas");
+  const regenerate = "`bun bin/factory.ts schemas --out config/schemas`";
+  if (!isExistingDir(dir)) {
+    gate.findings.push(
+      `${dir}: generated schemas directory missing; regenerate with ${regenerate}`,
+    );
+    return;
+  }
+  const expected = kernelSchemaOutputs();
+  const expectedFiles = new Set(expected.map(({ file }) => file));
+  for (const { file, json } of expected) {
+    const target = path.join(dir, file);
+    if (!fs.existsSync(target)) {
+      gate.findings.push(
+        `${target}: generated schema missing; regenerate with ${regenerate}`,
+      );
+      continue;
+    }
+    if (fs.readFileSync(target, "utf8") !== json) {
+      gate.findings.push(
+        `${target}: generated schema is stale; regenerate with ${regenerate}`,
+      );
+    }
+  }
+  for (const entry of fs.readdirSync(dir)) {
+    if (entry.endsWith(".schema.json") && !expectedFiles.has(entry)) {
+      gate.findings.push(
+        `${path.join(dir, entry)}: unexpected generated schema; regenerate with ${regenerate}`,
+      );
+    }
+  }
 }
 
 /** The harness profiles as a run config would use them, the repo's files over the package's; one checked item however many there are. */

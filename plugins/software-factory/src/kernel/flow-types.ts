@@ -24,6 +24,8 @@ import type {
 } from "./types.js";
 import type { RepoBranchSync } from "./worktree/types.js";
 import type { Release } from "../core/semaphores-types.js";
+import type { Lease } from "../core/lease-store-types.js";
+import type { TurnLeaseOptions } from "./turn-leases-types.js";
 
 export const classSchema = z
   .object({
@@ -68,12 +70,25 @@ export interface ResolvedTier {
   opaque?: unknown;
 }
 
-/** Semaphore slots one turn holds for its tier calls. */
+/** Machine-wide leases one turn holds for its tier calls. */
 export interface TierSlotUse {
-  /** Aligns the held tier-specific counts to `tier` without waiting; false when its set is busy. */
-  tryUseTier(tier: ResolvedTier): boolean;
-  /** Aligns the held tier-specific counts to `tier`, waiting until they are free; aborting `signal` aborts the wait. */
-  useTier(tier: ResolvedTier, signal?: AbortSignal): Promise<void>;
+  /**
+   * Takes the machine-wide lease for `tier` now, without waiting; false when
+   * its lease set is busy. `options` chooses how the lease is taken.
+   */
+  tryUseTier(tier: ResolvedTier, options?: TurnLeaseOptions): Promise<boolean>;
+  /**
+   * Takes the machine-wide lease for `tier`, waiting until it is free;
+   * aborting `signal` or a STOP aborts the wait. `options` chooses how the
+   * lease is taken.
+   */
+  useTier(
+    tier: ResolvedTier,
+    signal?: AbortSignal,
+    options?: TurnLeaseOptions,
+  ): Promise<void>;
+  /** The machine-wide lease currently held for this turn, if any. */
+  currentLease(): Lease | undefined;
   /** Releases a per-call slot once a call settles; absent when slots stay held until swapped. */
   releaseAfterCall?: () => void;
 }
@@ -132,9 +147,9 @@ export interface AgentSlotLease extends TierSlotUse {
   release: Release;
 }
 
-/** The script slot dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
+/** The script lease dispatch admission took for an action's initial phase, and the wake callback a mid-action release uses. */
 export interface ActionSlotHolds {
-  script?: Release;
+  script?: Lease;
   notify?: () => void;
   agentGate?: AgentGate;
   agentTicket?: number;

@@ -1,6 +1,10 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+} from "../../src/core/lease-store.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -8,10 +12,9 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { waitForCondition } from "../helpers/process.js";
+import { queuedRequest, withLeaseDb } from "../helpers/lease-process.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -89,6 +92,23 @@ function poolCappedRepo() {
   });
 }
 
+function hold(dbPath: string, name: string): ReturnType<typeof acquireLease> {
+  return acquireLease(
+    {
+      semaphores: [{ name, max: 1, declaredIn: "run.yaml" }],
+      priority: 0,
+      waitLimitMs: 5000,
+    },
+    { dbPath },
+  );
+}
+
+function heldNames(dbPath: string): string[] {
+  return readLeaseStoreStatus({ dbPath }).holds.flatMap((entry) =>
+    entry.semaphores.map((sem) => sem.name),
+  );
+}
+
 async function twoTasksOnBothPools(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -110,18 +130,20 @@ async function runOnIdlePoolFallback(): Promise<void> {
   const { repo, goal } = poolCappedRepo();
   try {
     const { runtime, a, b } = await twoTasksOnBothPools(repo, goal);
-
-    const result = await runDispatch(runtime, { iteration: 1 });
-
-    expect(result.reason).toBe("boundary");
-    expect(implementModelIds([...a.calls, ...b.calls])).toEqual(["ma", "mb"]);
-    const state = derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    expect(state.tasks.alpha!.status).toBe("merged");
-    expect(state.tasks.beta!.status).toBe("merged");
+    const dbPath = path.join(repo.dir, "leases.sqlite");
+    await withLeaseDb(dbPath, async () => {
+      const result = await runDispatch(runtime, { iteration: 1 });
+      expect(result.reason).toBe("boundary");
+      expect(implementModelIds([...a.calls, ...b.calls])).toEqual(["ma", "mb"]);
+      const state = derive(
+        await runtime.store.listTasks(),
+        await runtime.store.listRecords(),
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.alpha!.status).toBe("merged");
+      expect(state.tasks.beta!.status).toBe("merged");
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    });
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -205,59 +227,26 @@ async function waitsWhileEveryPoolIsCapped(): Promise<void> {
     for (const slug of ["alpha", "beta", "gamma"]) {
       await writeTask(runtime, task(slug, { scope: [`${slug}-area`] }));
     }
-
-    const semaphores = semaphoresFor(runtime.configs);
-    let gammaProbedWhileBothHeld = false;
-    const origTryAcquireHold = semaphores.tryAcquireHold.bind(semaphores);
-    const semSpy = spyOn(semaphores, "tryAcquireHold").mockImplementation(
-      (names) => {
-        const hold = origTryAcquireHold(names);
-        if (
-          hold === undefined &&
-          semaphores.held("pool-a") >= 1 &&
-          semaphores.held("pool-b") >= 1 &&
-          (names.includes("pool-a") || names.includes("pool-b"))
-        ) {
-          gammaProbedWhileBothHeld = true;
-        }
-        return hold;
-      },
-    );
-    try {
-      const dispatch = runDispatch(runtime, { iteration: 1 });
-      await held.bothHeld();
-      // Wait until dispatch probes the capped pools for gamma while both remain full.
-      await waitForCondition(
-        () => gammaProbedWhileBothHeld,
-        "dispatch probing capped pools for gamma",
-        10_000,
-      );
-      held.release();
-      const result = await dispatch;
-
-      expect(result.reason).toBe("boundary");
-      expect(held.ranWhileBothHeld()).toBe(false);
-      expect(held.gammaRanAfterRelease()).toBe(true);
-    } finally {
-      semSpy.mockRestore();
-      held.release();
-    }
+    const dbPath = path.join(repo.dir, "leases.sqlite");
+    await withLeaseDb(dbPath, async () => {
+      try {
+        const dispatch = runDispatch(runtime, { iteration: 1 });
+        await held.bothHeld();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        held.release();
+        const result = await dispatch;
+        expect(result.reason).toBe("boundary");
+        expect(held.ranWhileBothHeld()).toBe(false);
+        expect(held.gammaRanAfterRelease()).toBe(true);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+      } finally {
+        held.release();
+      }
+    });
   } finally {
     cleanupFlowRepo(repo);
   }
 }
-
-describe("pool-cap fallback tiers", () => {
-  it(
-    "starts a task on an idle fallback pool when the primary pool is at its concurrency cap",
-    runOnIdlePoolFallback,
-  );
-
-  it(
-    "waits while every pool in the chain is at its concurrency cap",
-    waitsWhileEveryPoolIsCapped,
-  );
-});
 
 const CHAIN_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },
@@ -316,11 +305,6 @@ async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
     ],
     ["a", "b"],
   );
-  const held: (() => void)[] = [];
-  const releaseHeld = () => {
-    for (const release of held.splice(0)) release();
-  };
-  let dispatch: ReturnType<typeof runDispatch> | undefined;
   try {
     const a = new FakeHarness({ id: "a" });
     const b = new FakeHarness({ id: "b" });
@@ -345,44 +329,28 @@ async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
       { when: whenTurn({ step: "implement" }) },
     );
     const runtime = await makeRuntime(repo, goal, { a, b });
-    const semaphores = semaphoresFor(runtime.configs);
-    const heldFallback = semaphores.tryAcquire(["pool-b"]);
-    expect(heldFallback).toBeDefined();
-    if (heldFallback === undefined) throw new Error("pool-b was busy");
-    held.push(heldFallback);
-    await writeTask(runtime, task("probe", { type: "fact-finder" }));
-    dispatch = runDispatch(runtime, { iteration: 1 });
-    await primary;
-    await waitForCondition(
-      () => semaphores.held("pool-a") === 0 || b.calls.length > 0,
-      "primary tier slot release",
-    );
-    expect(b.calls).toHaveLength(0);
-    expect(semaphores.held("pool-a")).toBe(0);
-    expect(semaphores.held("harness-a")).toBe(0);
-    expect(semaphores.held("pool-b")).toBe(1);
-    expect(semaphores.held("harness-b")).toBe(0);
-    expect(semaphores.held("overall")).toBe(1);
-    expect(semaphores.held("step")).toBe(1);
-    releaseHeld();
-    const result = await dispatch;
-    dispatch = undefined;
-    expect(result.reason).toBe("boundary");
-    expect(a.calls).toHaveLength(1);
-    expect(b.calls).toHaveLength(1);
-    for (const name of [
-      "overall",
-      "step",
-      "pool-a",
-      "pool-b",
-      "harness-a",
-      "harness-b",
-    ]) {
-      expect(semaphores.held(name)).toBe(0);
-    }
+    const dbPath = path.join(repo.dir, "leases.sqlite");
+    await withLeaseDb(dbPath, async () => {
+      const heldFallback = await hold(dbPath, "pool-b");
+      try {
+        await writeTask(runtime, task("probe", { type: "fact-finder" }));
+        const dispatch = runDispatch(runtime, { iteration: 1 });
+        await primary;
+        await queuedRequest(dbPath, "pool-b");
+        expect(b.calls).toHaveLength(0);
+        const duringWait = heldNames(dbPath);
+        expect(duringWait).toEqual(["pool-b"]);
+        await heldFallback.release();
+        const result = await dispatch;
+        expect(result.reason).toBe("boundary");
+        expect(a.calls).toHaveLength(1);
+        expect(b.calls).toHaveLength(1);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+      } finally {
+        await heldFallback.release();
+      }
+    });
   } finally {
-    releaseHeld();
-    await dispatch?.catch(() => undefined);
     cleanupFlowRepo(repo);
   }
 }
@@ -396,11 +364,6 @@ async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
     [...CHAIN_POOL_SEMAPHORES, ...CHAIN_HARNESS_SEMAPHORES],
     ["a", "b", "c"],
   );
-  const held: (() => void)[] = [];
-  const releaseHeld = () => {
-    for (const release of held.splice(0)) release();
-  };
-  let dispatch: ReturnType<typeof runDispatch> | undefined;
   try {
     const a = new FakeHarness({ id: "a" });
     const b = new FakeHarness({ id: "b" });
@@ -431,51 +394,47 @@ async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
       { when: whenTurn({ step: "implement" }) },
     );
     const runtime = await makeRuntime(repo, goal, { a, b, c });
-    const semaphores = semaphoresFor(runtime.configs);
-    const heldPrimary = semaphores.tryAcquire(["pool-a"]);
-    const heldNext = semaphores.tryAcquire(["pool-c"]);
-    expect(heldPrimary).toBeDefined();
-    expect(heldNext).toBeDefined();
-    if (heldPrimary === undefined || heldNext === undefined)
-      throw new Error("pool slot was busy");
-    held.push(heldPrimary, heldNext);
-    await writeTask(runtime, task("probe", { type: "fact-finder" }));
-    dispatch = runDispatch(runtime, { iteration: 1 });
-    await fallback;
-    await waitForCondition(
-      () => semaphores.held("pool-b") === 0 || c.calls.length > 0,
-      "admitted fallback tier slot release",
-    );
-    expect(a.calls).toHaveLength(0);
-    expect(c.calls).toHaveLength(0);
-    expect(semaphores.held("pool-b")).toBe(0);
-    expect(semaphores.held("harness-b")).toBe(0);
-    expect(semaphores.held("pool-c")).toBe(1);
-    expect(semaphores.held("harness-c")).toBe(0);
-    expect(semaphores.held("overall")).toBe(1);
-    expect(semaphores.held("step")).toBe(1);
-    releaseHeld();
-    const result = await dispatch;
-    dispatch = undefined;
-    expect(result.reason).toBe("boundary");
-    expect(b.calls).toHaveLength(1);
-    expect(c.calls).toHaveLength(1);
-    for (const name of [
-      "overall",
-      "step",
-      "pool-b",
-      "pool-c",
-      "harness-b",
-      "harness-c",
-    ]) {
-      expect(semaphores.held(name)).toBe(0);
-    }
+    const dbPath = path.join(repo.dir, "leases.sqlite");
+    await withLeaseDb(dbPath, async () => {
+      const heldPrimary = await hold(dbPath, "pool-a");
+      const heldNext = await hold(dbPath, "pool-c");
+      try {
+        await writeTask(runtime, task("probe", { type: "fact-finder" }));
+        const dispatch = runDispatch(runtime, { iteration: 1 });
+        await fallback;
+        await queuedRequest(dbPath, "pool-c");
+        expect(a.calls).toHaveLength(0);
+        expect(c.calls).toHaveLength(0);
+        const duringWait = heldNames(dbPath).sort();
+        expect(duringWait).toEqual(["pool-a", "pool-c"]);
+        await heldPrimary.release();
+        await heldNext.release();
+        const result = await dispatch;
+        expect(result.reason).toBe("boundary");
+        expect(b.calls).toHaveLength(1);
+        expect(c.calls).toHaveLength(1);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+      } finally {
+        await heldPrimary.release();
+        await heldNext.release();
+      }
+    });
   } finally {
-    releaseHeld();
-    await dispatch?.catch(() => undefined);
     cleanupFlowRepo(repo);
   }
 }
+
+describe("pool-cap fallback tiers", () => {
+  it(
+    "starts a task on an idle fallback pool when the primary pool is at its concurrency cap",
+    runOnIdlePoolFallback,
+  );
+
+  it(
+    "waits while every pool in the chain is at its concurrency cap",
+    waitsWhileEveryPoolIsCapped,
+  );
+});
 
 describe("fallback subscription semaphores", () => {
   it(

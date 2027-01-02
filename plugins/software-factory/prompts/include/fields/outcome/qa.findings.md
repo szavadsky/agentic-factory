@@ -1,1 +1,1 @@
-every blocking gap — file and line, why it fails, what would satisfy it, in the author's reply order; a gap outside the task's scope is a concern, not a finding
+every product defect that keeps the task from its goal — the failing test or the steps that show it, where it is, what would satisfy it, in the author's reply order; a gap outside the task's scope is a concern, not a finding

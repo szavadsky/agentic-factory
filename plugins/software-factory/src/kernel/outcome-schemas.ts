@@ -4,13 +4,12 @@ import type { KernelTurnStep } from "./outcome-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import { qaReportSchema } from "./qa-types.js";
 import type { StepOutcome } from "./types/outcome.js";
+import { normalizeSlug, outcomeSlugSchema } from "./types/outcome-slug.js";
 import {
   baseOutcomeSchema,
-  normalizeSlug,
   type Outcome,
   outcomeRoleFields,
   outcomeSchema,
-  outcomeSlugSchema,
   type TaskFile,
   type TaskTypeDefinition,
   taskOutcomeBaseSchema,
