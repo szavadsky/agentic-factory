@@ -398,6 +398,48 @@ function registerZeroEditSplit(): void {
     );
     expect(one.zeroEdit).toEqual({ reply: 0, finding: 1, noop: 0 });
   });
+
+  it("counts renamed qa and review steps the same as the shipped ids", async () => {
+    const records: StepRecord[] = [
+      rec(1, { step: "implement", slug: "a", edits: zero }),
+      rec(2, {
+        step: "implement",
+        slug: "a",
+        edits: { files: 2, added: 4, removed: 0 },
+      }),
+      rec(3, { step: "review", slug: "a", edits: zero }),
+      rec(4, { step: "qa", slug: "a", edits: zero }),
+      rec(5, { step: "implement", slug: "probe", edits: zero }),
+      rec(6, { step: "review", slug: "probe", edits: zero }),
+      rec(7, { step: "resolve", slug: "a", edits: zero }),
+      // A turn with no measured diff is not a zero-edit turn.
+      rec(8, { step: "implement", slug: "a" }),
+    ];
+    const tasks = [task("a"), task("probe", { kind: "spike" })];
+    const shipped = await written(records, tasks);
+    const rename = (record: StepRecord): StepRecord =>
+      record.step === "review"
+        ? { ...record, step: "inspect" }
+        : record.step === "qa"
+          ? { ...record, step: "check" }
+          : record;
+    const fromConfig = await written(records.map(rename), tasks, {
+      inspect: "reviewer",
+      check: "qa",
+    });
+    expect(fromConfig.one.zeroEdit).toEqual(shipped.one.zeroEdit);
+    const prompted = await written(
+      records.map((record) =>
+        record.step === "review"
+          ? { ...record, step: "inspect", prompt: "reviewer" }
+          : record.step === "qa"
+            ? { ...record, step: "check", prompt: "qa" }
+            : record,
+      ),
+      tasks,
+    );
+    expect(prompted.one.zeroEdit).toEqual(shipped.one.zeroEdit);
+  });
 }
 
 describe("friction metrics edges", () => {

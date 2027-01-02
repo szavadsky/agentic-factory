@@ -1,26 +1,29 @@
 /** Zero-edit turns, split by what the turn owed: a reply, a finding or a diff. */
 
 import type { StepRecord, TaskFile } from "../types.js";
+import { DEFAULT_ROLE_BY_STEP, roleOf } from "./record.js";
 import type { ZeroEditCounts } from "./types.js";
 
 /**
- * Steps whose product is the answer, not a diff: reviews and QA judge, the
+ * Roles whose product is the answer, not a diff: reviews and QA judge, the
  * boundary turns decide, and the steward skips when there is nothing to
- * resolve. A zero-edit turn on any other step owed work and made none.
+ * resolve. A zero-edit turn on any other role owed work and made none.
+ * Includes the step-id fallback roles, plus the adjudicator prompt, whose
+ * role is "adjudicator" rather than the "adjudicate" step id.
  */
-const REPLY_STEPS: ReadonlySet<string> = new Set([
+const REPLY_ROLES: ReadonlySet<string> = new Set([
   "adjudicate",
+  "adjudicator",
   "architect",
   "digest",
   "front",
   "intent",
   "plancheck",
-  "planreturn",
   "planreview",
   "pm",
   "qa",
   "report",
-  "review",
+  "reviewer",
   "steward",
   "subarchitect",
   "tester",
@@ -51,13 +54,15 @@ export function spikeSlugs(
 export function zeroEditCounts(
   turns: readonly StepRecord[],
   spikes: ReadonlySet<string>,
+  roleByStep: Record<string, string> = {},
 ): ZeroEditCounts {
+  const roles = { ...DEFAULT_ROLE_BY_STEP, ...roleByStep };
   const counts: ZeroEditCounts = { reply: 0, finding: 0, noop: 0 };
   for (const rec of turns) {
     // A turn with no measured diff is not a zero-edit fact, so it counts
     // nowhere: the split reports what the records show, never an assumption.
     if (rec.edits === undefined || rec.edits.files > 0) continue;
-    if (REPLY_STEPS.has(rec.step)) {
+    if (REPLY_ROLES.has(roleOf(rec, roles))) {
       counts.reply += 1;
     } else if (rec.slug !== undefined && spikes.has(rec.slug)) {
       counts.finding += 1;
