@@ -425,6 +425,7 @@
         "test/kernel/verdict-correction-tree-scope.test.ts",
         "test/kernel/config-reload-non-flow.test.ts",
         "test/kernel/config-reload-per-turn.test.ts",
+        "test/kernel/config-reload-required-prompts.test.ts",
         "test/kernel/config-reload-step-selection.test.ts",
         "test/kernel/config-reload-step-selection-plan-review.test.ts",
         "test/kernel/context-archive-boundary.test.ts",

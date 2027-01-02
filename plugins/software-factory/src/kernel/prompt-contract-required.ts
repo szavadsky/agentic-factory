@@ -1,11 +1,14 @@
 /**
- * The one prompt problem that refuses a launch: a prompt an active configured
- * step needs that no variable value can render, which the prompt library tells
- * without rendering. Active findings have `scope: "blocking"` and inactive
- * ones `scope: "prompt-contract"`: a trial render that fails only depends on
- * a value, and prompts of inactive steps are not needed for this launch.
+ * The one prompt problem that refuses a launch or config reload: a prompt
+ * an active configured step needs that no variable value can render, which
+ * the prompt library tells without rendering. Active findings have
+ * `scope: "blocking"` and inactive ones `scope: "prompt-contract"`: a trial
+ * render that fails only depends on a value, and prompts of inactive steps
+ * are not needed for this launch.
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { errorMessage } from "../core/text.js";
 import { artifactSummary } from "./agent/prepared-context.js";
 import type { Finding } from "./findings-types.js";
@@ -154,6 +157,33 @@ function refusal(
   };
 }
 
+/** Whether a directory contains any file, recursively. */
+function hasFile(dir: string): boolean {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  return entries.some(
+    (entry) => !entry.isDirectory() || hasFile(path.join(dir, entry.name)),
+  );
+}
+
+/**
+ * Whether a layer carries prompt content: an inline layer's texts/addenda,
+ * or any file under its directory. Frozen layers are the shipped snapshot
+ * and carry none.
+ */
+export function layerHasPromptContent(layer: PromptLayer): boolean {
+  if (layer.frozen) return false;
+  return (
+    Object.keys(layer.texts ?? {}).length > 0 ||
+    Object.keys(layer.addenda ?? {}).length > 0 ||
+    (layer.dir !== undefined && hasFile(layer.dir))
+  );
+}
+
 /**
  * The required prompts no layer has, naming `processFile`. Only looks the names
  * up: over shipped templates alone, what they render is the lint gate's to check.
@@ -246,4 +276,34 @@ export function requiredPromptFindings(
     }
   }
   return findings;
+}
+
+/**
+ * The required-prompt findings for a set of layers. When no layer carries
+ * prompt content, only the names are looked up; otherwise every required
+ * prompt is checked, trial render included. Preflight and reload share this
+ * so both gate on the same findings.
+ */
+export function layerRequiredPromptFindings(
+  configs: ConfigBundle,
+  layers: readonly PromptLayer[],
+  library: PromptLibrary,
+  processFile: string,
+  activeRefs?: ReadonlySet<string>,
+): Finding[] {
+  if (!layers.some(layerHasPromptContent)) {
+    return missingPromptFindings(
+      configs.process,
+      layers,
+      processFile,
+      activeRefs,
+    );
+  }
+  return requiredPromptFindings(
+    configs,
+    layers,
+    library,
+    processFile,
+    activeRefs,
+  );
 }

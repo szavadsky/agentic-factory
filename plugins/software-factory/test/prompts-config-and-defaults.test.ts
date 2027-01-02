@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadConfigs } from "../src/kernel/config.js";
-import { frontClassTypesVar } from "../src/kernel/front-type.js";
+import { frontClassTypesVar } from "../src/kernel/front-flow.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";

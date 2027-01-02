@@ -8,7 +8,10 @@ import type { CheckResult } from "../core/checks/types.js";
 import { recordedConcernId } from "../core/concerns.js";
 import { makeCause } from "./cause.js";
 import { loadConfigs, repoTarget, toLimits } from "./config.js";
-import { reloadConfigsIfChanged } from "./config-reload.js";
+import {
+  reloadConfigsIfChanged,
+  validatedReloadPrompts,
+} from "./config-reload.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
 import { judgeTree, judgedChecks } from "./gate-tree.js";
@@ -25,7 +28,6 @@ import type {
   Decision,
   HandlingResult,
 } from "./infra-handling-types.js";
-import { loadPrompts } from "./prompts.js";
 import { scriptMeta } from "./record.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { semaphoreSnapshotAcrossReload } from "./semaphores.js";
@@ -101,17 +103,12 @@ function reloadConfigs(runtime: KernelRuntime): void {
       ? { subscriptionUse: limits.subscriptionUse }
       : {}),
   });
+  const prompts = validatedReloadPrompts(runtime, target, configs);
   // Check the semaphore maxima across the reload; holders live in the store.
   semaphoreSnapshotAcrossReload(runtime.configs, configs);
   runtime.configs = configs;
   runtime.limits = toLimits(configs);
-  runtime.prompts = loadPrompts(configs.process, target, {
-    goalDir: runtime.paths.goalDir,
-    aliases: configs.run.aliases,
-    run: configs.run,
-    runConfigPath: configs.files?.run,
-    repo: configs.repo,
-  });
+  runtime.prompts = prompts;
 }
 
 /** `retry`: reload the fixed config, then run the failing gates once more. */

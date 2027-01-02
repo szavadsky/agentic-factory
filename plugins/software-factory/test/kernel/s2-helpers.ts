@@ -313,6 +313,19 @@ export async function writeTask(
   await runtime.store.writeTask(task);
 }
 
+export async function outboxMessages(
+  runtime: KernelRuntime,
+): Promise<string[]> {
+  const messages: string[] = [];
+  for (const file of await runtime.store.mailbox.files("outbox")) {
+    const text = await runtime.store.mailbox.read("outbox", file);
+    if (text !== null) {
+      messages.push(text);
+    }
+  }
+  return messages;
+}
+
 /**
  * Runs a task's productive flow steps the way dispatch would, without the wave
  * end: tests that need the head to move after the task's checks drive these

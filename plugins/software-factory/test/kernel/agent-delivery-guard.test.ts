@@ -4,7 +4,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { frontClassTypesVar } from "../../src/kernel/front-type.js";
+import { frontClassTypesVar } from "../../src/kernel/front-flow.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";

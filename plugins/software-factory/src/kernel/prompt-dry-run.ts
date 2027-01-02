@@ -5,7 +5,7 @@ import path from "node:path";
 import { renderPreparedAsk } from "./agent/launch-folder-ask.js";
 import { recordsRootRedactor } from "./agent/launch-folder-records.js";
 import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
-import { FRONT_TYPE_PROMPT } from "./front-type.js";
+import { FRONT_TYPE_PROMPT } from "./prompt-flow-names.js";
 import {
   architectStepOutcomeSchema,
   architectureTurnOutcomeSchema,

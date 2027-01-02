@@ -2,7 +2,7 @@
 
 import { LAUNCH_FOLDER_TEMPLATE } from "./agent/launch-folder-ask.js";
 import { ARCHITECT_BRIEF_PROMPT } from "./architect-call.js";
-import { FRONT_TYPE_PROMPT } from "./front-type.js";
+import { FRONT_TYPE_PROMPT } from "./prompt-flow-names.js";
 import { TECH_LEAD_REVIEW_PROMPT } from "./steps.js";
 
 /** Kernel turn prompts the runtime selects by code, not by a config prompt key. */

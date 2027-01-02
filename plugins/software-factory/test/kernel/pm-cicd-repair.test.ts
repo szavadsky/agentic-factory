@@ -4,7 +4,7 @@ import path from "node:path";
 import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { frontClassTypesVar } from "../../src/kernel/front-type.js";
+import { frontClassTypesVar } from "../../src/kernel/front-flow.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
 import type { TaskTypeDefinition } from "../../src/kernel/types.js";

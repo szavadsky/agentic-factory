@@ -26,22 +26,12 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
+  outboxMessages,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
 import { cause, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
-
-async function outboxMessages(
-  runtime: Awaited<ReturnType<typeof makeRuntime>>,
-) {
-  const messages: string[] = [];
-  for (const file of await runtime.store.mailbox.files("outbox")) {
-    const text = await runtime.store.mailbox.read("outbox", file);
-    if (text !== null) messages.push(text);
-  }
-  return messages;
-}
 
 const LEGACY_FLOW = {
   flows: {
