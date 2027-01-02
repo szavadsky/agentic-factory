@@ -1,0 +1,1 @@
+Add nothing technical: no requirement, limit, done-when criterion, file list or test of your own. What the plan, the tech lead or a concern leaves open stays open in the task; the implementer is competent to interpret it.

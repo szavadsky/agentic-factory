@@ -281,11 +281,12 @@ boundary:
       alias: pack-preparer,
       deliverable: "pack section list",
     }
+  # Runs on the run config's `tech-lead` alias, or on `escalation` without one.
   techlead:
     {
       prompt: tech-lead,
       role: tech-lead,
-      alias: tech-lead,
+      alias: escalation,
       deliverable: "plan verdict",
     }
   pm: { prompt: pm, role: pm, alias: pm, deliverable: "task files" }

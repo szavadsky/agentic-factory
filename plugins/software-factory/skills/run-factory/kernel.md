@@ -77,12 +77,15 @@ it into the repository or a separate one). The goal name must be kebab-case.
 ```
 
 `plan.md` has two parts: the design — implementation flow, edge cases,
-architectural decomposition, milestones, scope and blast radius — and the work
-bullets the PM turns into tasks. A task's `design` frontmatter holds design
-selectors: plan headings, optionally with `#Lstart-Lend` over the heading's
-section. The kernel carries the selected text into the task body verbatim
-under `## Design (from the plan)`; a selector that resolves to nothing is a
-finding.
+architectural decomposition, scope and blast radius — and the milestones, each
+with a numbered `outline:` of the work, which the PM turns into tasks. A task
+bullet replaces an outline piece whose cut matters. A task's `design`
+frontmatter holds design selectors: plan headings, optionally with
+`#Lstart-Lend` over the heading's section. The kernel copies the selected text
+into the task body verbatim under `## Design (from the plan)`, and the text of
+the concerns the task cites, when the task is created, and again when these
+references or its `revision` change. A later plan edit does not alter an
+existing task. A selector that resolves to nothing is a finding.
 
 ## Iteration lifecycle
 
@@ -159,6 +162,23 @@ verdict resumes dispatch without a consult, bounded by
 `limits.planCheckRounds`; the consult runs on `architect`, when nothing is open,
 or when the bound is hit.
 
+While tasks run, the tech lead reviews the execution against the plan: when
+enough has happened since his last look (`executionReview` in the process
+config), when something that waits for him blocks other work, or when nothing
+else can start. Until he has decided, running tasks go on, CI/CD repairs start
+and no other task does. He may reorder, cut, retype, add, hold or cancel tasks
+that have not started, decides the concerns passed to him, and says whether the
+architect is needed: for a brief consult on a few questions, or for a full one.
+That call waits until nothing else can start and then opens the next iteration;
+`status` names a pending call. A second call since the last full consult, and
+every call in a saga, runs the full flow. A review spends no plan-check round.
+
+An unstarted task can wait in two ways, both set in its frontmatter and shown
+by `status`. `onHold: <question>` waits for the architect, and what depends on
+it waits too. `deferred: <reason>` is work the goal stands without, by decision
+of the architect: it holds nothing else, the goal may close without it, and the
+file stays for a later goal.
+
 When the dispatch set runs out with fresh parks, the PM decides each one in the
 same iteration — amend on its kept branch with the park's evidence, replace,
 split, cancel, or leave for the architect — whether or not the wave merged
@@ -167,11 +187,11 @@ in its first turn, and on its step's next alternate.
 
 The concern turn records every judgement it takes: a concern that makes the
 remaining work wasteful leaves a hold naming the tasks it withholds, one it
-forwards keeps an empty hold and reaches the architect unchanged, and a stale
-one closes with a reason. The mark is a `mailbox/holds/<concern-id>.yaml` file,
+forwards keeps an empty hold and goes to the tech lead, and a stale one closes
+with a reason. The mark is a `mailbox/holds/<concern-id>.yaml` file,
 so a judged concern is never asked twice and a concern's hold lapses when no
 record raises it any more. Debt leaves the same way: cite it in a task to own
-it, close it with `debtClosed`, or leave an empty hold for the architect.
+it, close it with `debtClosed`, or leave an empty hold for the tech lead.
 
 After the first iteration a pack-preparer turn reads the script's derived
 status data and returns the sections to carry, each rendered as its heading,

@@ -13,8 +13,10 @@ export const HEADING_LINE = /^#{1,6}\s+(.+)$/;
  * renders them from here, so the kernel and the prompt name one vocabulary.
  */
 export const MILESTONE_FIELDS = [
+  "serves",
   "done",
   "direction",
+  "outline",
   "known issues",
   "options",
   "limits",

@@ -17,7 +17,7 @@ const SAMPLES_BY_LEVEL = {
     gate_tiers: "dry-run gate_tiers",
     intent_edit_rules: "dry-run intent_edit_rules",
     milestone_fields:
-      "`done:`, `direction:`, `known issues:`, `options:`, `limits:`, `after:`",
+      "`serves:`, `done:`, `direction:`, `outline:`, `known issues:`, `options:`, `limits:`, `after:`",
     multirepo_note: "",
     outcome_example_path: "dry-run outcome_example_path",
     project_type: "software",

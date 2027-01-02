@@ -1,1 +1,1 @@
-PM mark for a simple first upscope in a chain; skips checker review before dispatch; never set on non-upscope follow-ups or a second upscope
+PM mark for a simple first upscope in a chain; starts without the tech lead's approval; never set on other work or a second upscope
