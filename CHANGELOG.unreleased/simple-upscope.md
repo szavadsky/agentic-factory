@@ -1,0 +1,1 @@
+The first step of a PM-marked simple upscope can dismiss its concern by id, dropping only that part; the previous-run assessor samples unworthy follow-ups, returned dismissals and kernel-check false alarms.

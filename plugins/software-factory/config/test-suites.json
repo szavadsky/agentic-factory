@@ -729,6 +729,7 @@
         "test/kernel/scenario3.test.ts",
         "test/kernel/scenario4.test.ts",
         "test/kernel/scenario7.test.ts",
+        "test/kernel/simple-upscope.test.ts",
         "test/kernel/slow-fast.test.ts",
         "test/kernel/slug-triage.test.ts",
         "test/kernel/spike-report-check.test.ts",

@@ -189,6 +189,7 @@ function offeredFields(offer: OutcomeOffer) {
       offer.prompt === "architect" ||
       extra.has("decisions"),
     changeSummary: extra.has("changeSummary"),
+    concernDismissals: extra.has("concernDismissals"),
     cicdConcern:
       extra.has("cicdConcern") ||
       (offer.taskKind === "development" && offer.output === "implement"),

@@ -60,7 +60,8 @@ export type StepCheck =
   | { kind: "plan-return"; findings: PlanReviewOutcome }
   | { kind: "front-types" }
   | { kind: "intent"; turn: IntentTurn }
-  | { kind: "infra-incident" };
+  | { kind: "infra-incident" }
+  | { kind: "concern-dismissals"; concernIds: readonly string[] };
 
 /** The plan a continuing architect turn owes an edit, as it stood before. */
 export interface PlanEdit {

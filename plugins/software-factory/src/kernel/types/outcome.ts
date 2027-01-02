@@ -67,6 +67,12 @@ const debtClosedEntrySchema = z.object({
   reason: z.string().min(1),
 });
 
+/** One concern's dismissal: the cited concern's id, and why the concern is not valid. */
+const concernDismissalSchema = z.object({
+  id: z.string().min(1),
+  reason: z.string().min(1),
+});
+
 /** One steer's answer: the pending steer's id, and the architect's answer. */
 export const steerAnswerSchema = z.object({
   steer: z.string().min(1),
@@ -376,6 +382,7 @@ export const baseOutcomeSchema = z.object({
 export const taskOutcomeBaseSchema = z.object({
   ...sharedOutcomeFields,
   ending: taskEndingSchema,
+  concernDismissals: z.array(concernDismissalSchema).optional(),
 });
 
 /** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
@@ -421,6 +428,7 @@ export const outcomeSchema = z
     ...sharedOutcomeFields,
     status: z.enum(["done", "blocked", "failed"]).optional(),
     ending: taskEndingSchema.optional(),
+    concernDismissals: z.array(concernDismissalSchema).optional(),
     ...outcomeRoleFields,
   })
   .superRefine((value, ctx) => {
