@@ -58,6 +58,13 @@ export async function compactSession(
   try {
     const caps = await harness.caps(session.model);
     if (caps.compact === "none") return undefined;
+    if (
+      !caps.resume &&
+      !runtime.configs.run.portability?.some(
+        (edge) => edge.from === session.harness && edge.to !== session.harness,
+      )
+    )
+      return undefined;
     return await harness.compact(session);
   } catch (error) {
     logger.warn(

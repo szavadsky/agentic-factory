@@ -58,7 +58,10 @@ async function runSharedFlow(
 ) {
   const { repo, goal } = setupFlowRepo({
     aliases: ALIASES,
-    process: { architecture: { flows: SHARED_REVIEW_FLOWS } },
+    process: {
+      architecture: { flows: SHARED_REVIEW_FLOWS },
+      freshSessionWhen: { architect: [{ newIteration: true }] },
+    },
   });
   installReviewInputs(repo);
   const harness = new FakeHarness({ id: "fake" });
@@ -342,7 +345,9 @@ describe("deferred compaction when the shared-session span aborts", () => {
       if (sessionId === undefined) {
         throw new Error("the architect turn recorded no session");
       }
-      expect(harness.compactions.map((ref) => ref.id)).toEqual([sessionId]);
+      expect(
+        harness.compactions.filter((ref) => ref.id === sessionId),
+      ).toHaveLength(1);
 
       // The compacted ref and the compaction's spend sit on one record the
       // next resume reads; the architect's own record carries neither.
@@ -373,7 +378,9 @@ describe("deferred compaction when the shared-session span aborts", () => {
         launchReason: "relaunch",
       });
       expect(second.decision).toBe("blocked");
-      expect(harness.compactions).toHaveLength(1);
+      expect(
+        harness.compactions.filter((ref) => ref.id === sessionId),
+      ).toHaveLength(1);
       const after = await runtime.store.listRecords();
       expect(
         after.filter((record) => record.step === ARCHITECT_COMPACT_STEP),
@@ -424,7 +431,9 @@ describe("deferred compaction when the shared-session span aborts", () => {
         throw new Error("the sharing step resumed no session");
       }
       expect<string | undefined>(sessionId).toBe(architect?.session?.id);
-      expect(harness.compactions.map((ref) => ref.id)).toEqual([sessionId]);
+      expect(
+        harness.compactions.filter((ref) => ref.id === sessionId),
+      ).toHaveLength(1);
     } finally {
       cleanupFlowRepo(repo);
     }

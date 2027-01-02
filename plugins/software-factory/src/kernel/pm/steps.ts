@@ -1,5 +1,6 @@
 /** The PM flow: its configured steps and the runner that walks them. */
 import { runAgentTurn } from "../agent.js";
+import { agentSession, compactForReuse } from "../agent-session.js";
 import { reloadConfigsIfChanged } from "../config-reload.js";
 import { resolveTurn } from "../flow-context.js";
 import { resolveRoleAlias } from "../role-alias.js";
@@ -7,7 +8,14 @@ import { repairFields } from "../flow-context-targets.js";
 import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
 import { hasStopFile } from "../launch-bounds.js";
-import type { KernelRuntime, PmFlowStep, State } from "../types.js";
+import { canReuseNextIteration } from "../session-policy.js";
+import type { SessionLaunch } from "../session-types.js";
+import type {
+  ArchitectReason,
+  KernelRuntime,
+  PmFlowStep,
+  State,
+} from "../types.js";
 import { DEFAULT_PM_FLOW_STEPS } from "../types.js";
 import { runPm } from "./ladder.js";
 import { NO_TURN_INPUTS } from "./pm-turn.js";
@@ -43,6 +51,7 @@ export async function runPmFlow(
     state: State;
     cwd: string;
     scope?: PmScope;
+    reason?: ArchitectReason;
   },
 ): Promise<PmFlowRun> {
   let derived: PmRun | undefined;
@@ -78,6 +87,7 @@ async function runPmFlowStep(
     state: State;
     cwd: string;
     scope?: PmScope;
+    reason?: ArchitectReason;
   },
   step: PmFlowStep,
 ): Promise<PmFlowRun | undefined> {
@@ -93,16 +103,36 @@ async function runPmFlowStep(
   );
   const { tasks } = await readTasks(runtime);
   const epic = scopeEpic(scope);
-  const result = await runAgentTurn(runtime, {
-    target: {
+  const launch: SessionLaunch = {
+    step: fresh.id,
+    iteration: opts.iteration,
+    ...(epic ? { epic } : {}),
+    ...(opts.reason ? { reason: opts.reason } : {}),
+  };
+  const records = await runtime.store.listRecords();
+  const { target, session, priorSessionDropped } = await agentSession(
+    runtime,
+    launch,
+    records,
+    (prior) => ({
       ...resolveTurn(
         runtime,
         fresh.prompt!,
         resolveRoleAlias(fresh, runtime.configs.run.aliases)!,
         undefined,
+        prior,
       ),
       ...repairFields(fresh),
-    },
+    }),
+  );
+  const settle = canReuseNextIteration(runtime.configs.process, launch)
+    ? compactForReuse(runtime)
+    : undefined;
+  const result = await runAgentTurn(runtime, {
+    target,
+    ...(session ? { session } : {}),
+    ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
+    ...(settle ? { settle } : {}),
     cwd: opts.cwd,
     meta: {
       iteration: opts.iteration,
@@ -145,7 +175,12 @@ async function runPmFlowStep(
  */
 export async function runScopedPmFlow(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; cwd: string },
+  opts: {
+    iteration: number;
+    state: State;
+    cwd: string;
+    reason?: ArchitectReason;
+  },
   scopes: readonly PmScope[],
 ): Promise<PmFlowRun> {
   const findings: string[] = [];

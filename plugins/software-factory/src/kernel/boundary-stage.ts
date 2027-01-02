@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { logger } from "../core/logger.js";
+import { architectureReason } from "./architect-reason.js";
 import {
   assessmentInput,
   expireSelfHolds,
@@ -403,6 +404,7 @@ export async function writePack(
         { iteration: context.iteration, step: PACK_PREP_STEP },
         () =>
           runPackPreparer(runtime, {
+            reason: architectureReason(context),
             iteration: context.iteration,
             dataRel,
             packRel: context.packRel!,

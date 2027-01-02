@@ -83,8 +83,14 @@ export interface PmItemDecision {
 }
 
 /** Which call site ran a plan-checker turn; only `wave-end` turns that send work back count as a round. */
-export type PlanCheckOrigin =
-  "wave-end" | "boundary" | "forced" | "item-reject" | "follow-up-review";
+export const PLAN_CHECK_ORIGINS = [
+  "wave-end",
+  "boundary",
+  "forced",
+  "item-reject",
+  "follow-up-review",
+] as const;
+export type PlanCheckOrigin = (typeof PLAN_CHECK_ORIGINS)[number];
 
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
