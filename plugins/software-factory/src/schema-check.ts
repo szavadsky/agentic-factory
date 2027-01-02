@@ -439,10 +439,10 @@ export async function schemaCheck(roots: {
  * checkout); an artifact root without a tree still leaves the tree resolved
  * from the package checkout. Empty env vars count as unset.
  */
-export function resolveSchemaRoots(
+export async function resolveSchemaRoots(
   packageRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-): { artifactRoot: string; treeRoot: string } {
+): Promise<{ artifactRoot: string; treeRoot: string }> {
   const treeEnv = env.FACTORY_TREE_ROOT || undefined;
   const repoEnv = env.FACTORY_REPO_ROOT || undefined;
   const treeRoot = treeEnv ?? gateTreeRoot(packageRoot, env);
@@ -450,14 +450,14 @@ export function resolveSchemaRoots(
     repoEnv ??
     (treeEnv
       ? path.resolve(packageRoot, "..", "..")
-      : gateArtifactRoot(treeRoot, env));
+      : await gateArtifactRoot(treeRoot, env));
   return { artifactRoot, treeRoot };
 }
 
 /** The package script's entrypoint: cwd is the package. */
 async function main(): Promise<number> {
   const packageRoot = process.cwd();
-  const { artifactRoot, treeRoot } = resolveSchemaRoots(packageRoot);
+  const { artifactRoot, treeRoot } = await resolveSchemaRoots(packageRoot);
   const result = await schemaCheck({
     packageRoot,
     artifactRoot,

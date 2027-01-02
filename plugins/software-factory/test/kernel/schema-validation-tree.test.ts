@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { resolveSchemaRoots, schemaCheck } from "../../src/schema-check.js";
+import { gateArtifactRoot } from "../../src/kernel/gate-roots.js";
 import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
@@ -226,12 +227,12 @@ describe("direct schema-validation run", () => {
       fs.mkdirSync(pkg, { recursive: true });
       const realWorktree = fs.realpathSync.native(worktree);
       const realRepoDir = fs.realpathSync.native(repo.dir);
-      const roots = resolveSchemaRoots(pkg, {});
+      const roots = await resolveSchemaRoots(pkg, {});
       expect(fs.realpathSync.native(roots.treeRoot)).toBe(realWorktree);
       expect(fs.realpathSync.native(roots.artifactRoot)).toBe(realRepoDir);
       // With only FACTORY_REPO_ROOT set, the tree still resolves to the
       // worktree under test and artifacts to the base checkout.
-      const repoOnlyRoots = resolveSchemaRoots(pkg, {
+      const repoOnlyRoots = await resolveSchemaRoots(pkg, {
         FACTORY_REPO_ROOT: repo.dir,
       });
       expect(fs.realpathSync.native(repoOnlyRoots.treeRoot)).toBe(realWorktree);
@@ -239,7 +240,7 @@ describe("direct schema-validation run", () => {
         realRepoDir,
       );
       // Empty env vars behave like unset vars.
-      const emptyEnvRoots = resolveSchemaRoots(pkg, {
+      const emptyEnvRoots = await resolveSchemaRoots(pkg, {
         FACTORY_REPO_ROOT: "",
         FACTORY_TREE_ROOT: "",
       });
@@ -268,6 +269,46 @@ describe("direct schema-validation run", () => {
       repo.cleanup();
     }
   });
+});
+
+describe("artifact checkout resolution", () => {
+  it.skipIf(process.platform === "win32")(
+    "retries a worktree list that fails on a half-written admin entry",
+    async () => {
+      const repo = createTmpRepo();
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      try {
+        repo.writeFile(".gitignore", ".factory/artifacts\n");
+        repo.writeFile(".factory/repo.yaml", "baseBranch: main\n");
+        repo.commit("base checkout with artifacts");
+        const worktree = repo.createWorktree("task-branch");
+        fs.mkdirSync(path.join(repo.dir, ".factory", "artifacts"), {
+          recursive: true,
+        });
+        const worktreesDir = path.join(repo.dir, ".git", "worktrees");
+        const entries = fs.readdirSync(worktreesDir);
+        expect(entries).toHaveLength(1);
+        const adminDir = path.join(worktreesDir, entries[0]!);
+        const commondir = path.join(adminDir, "commondir");
+        const original = fs.readFileSync(commondir, "utf8");
+        const target = path.join(adminDir, "commondir.target");
+        removeFileSync(commondir);
+        fs.symlinkSync(target, commondir);
+        timer = setTimeout(() => {
+          fs.writeFileSync(target, original);
+        }, 30);
+        const resolved = await gateArtifactRoot(worktree);
+        expect(fs.realpathSync.native(resolved)).toBe(
+          fs.realpathSync.native(repo.dir),
+        );
+      } finally {
+        if (timer !== undefined) {
+          clearTimeout(timer);
+        }
+        repo.cleanup();
+      }
+    },
+  );
 });
 
 describe("missing named roots", () => {
