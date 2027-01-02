@@ -1,1 +1,1 @@
-Re-send a checker-decided missing plan bullet to the plan checker instead of exhausting the PM ladder.
+Re-send a missing plan bullet the tech lead has decided to him instead of exhausting the PM ladder.

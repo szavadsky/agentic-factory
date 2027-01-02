@@ -18,7 +18,7 @@ Assess the last run's friction, waste and interventions. Select relevant pack se
 
 Assess whether the run's dismissals and kernel checks earned their cost, not only whether they fired. Cite record ids and paths for every entry; where nothing is recorded, say `none recorded` — never infer a dismissal, a hit, or a false alarm.
 
-- Follow-ups not worth it: list each plan-checker `followUpReviews` drop/shrink and each first-step `concernDismissals`, and confirm it stayed dismissed — no matching later record, repair, or reopening — or say `none recorded`.
+- Follow-ups not worth it: sample the tasks the tech lead added or let start (`executionReview`, earlier `followUpReviews`) and say what a user, a later task or a run gained from each; nothing gained is an error. List his dismissals and cancels and each first-step `concernDismissals`, and confirm each stayed dismissed — no matching later record, repair, or reopening — or say `none recorded`.
 - Dismissed concerns that came back: read `concern-history/concerns.md` in the goal directory and match each dismissal against the matching records in `RECORDS`. Where a dismissed concern recurs, say whether new evidence reopened it or the dismissal was wrong, citing the record ids and paths for both the dismissal and the recurrence.
 - Kernel-check hits against false alarms: for every kernel check that fired, tally its hits against its false alarms. A `repairFindings` entry or an outcome repair is a hit; an advisory, or a hit the next agent kept/answered without a fix, is a false alarm. Cite the record and path for each check, or say `none recorded`.
 
