@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 900" width="960" height="900" role="img" aria-labelledby="t d" font-family="Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif">
+  <title id="t">Two funnels: concerns and remarkables</title>
+  <desc id="d">Every outcome carries two lists. Concerns need a decision and rise through stages that each settle what is within their reach: implementer and QA, reviewer, PM, tech lead, architect, owner; dismissing one is a normal result. Remarkables are facts that need no decision: the tech lead reads those of the tasks that ended since its last look, and the PM condenses them into the iteration summary. Every concern ends in one recorded decision; the history keeps what was raised, how often, who decided, why and what came of it, and the owner can override it on the dashboard. In one self-build run of 114 tasks, 201 concerns became 30 follow-up tasks.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFBFF"/>
+      <stop offset="1" stop-color="#EEF2FA"/>
+    </linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+      <feOffset in="b" dx="0" dy="2" result="o"/>
+      <feFlood flood-color="#0F172A" flood-opacity="0.10" result="c"/>
+      <feComposite in="c" in2="o" operator="in" result="s"/>
+      <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="a64748B" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748B"/></marker>
+    <marker id="a4338CA" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4338CA"/></marker>
+  </defs>
+  <style>
+    .h{font-size:14px;font-weight:700;fill:#0F172A}
+    .bh{font-size:12.5px;font-weight:700;fill:#0F172A}
+    .s{font-size:11px;fill:#334155}
+    .m{font-size:11px;fill:#64748B}
+    .q{font-size:11px;fill:#64748B;font-style:italic}
+    .tier{font-size:11px;font-weight:700;text-anchor:end}
+  </style>
+  <rect x="8" y="8" width="944" height="884" rx="18" fill="url(#bg)" stroke="#D8DFEC"/>
+  <text x="32" y="46" font-size="22" fill="#0F172A" font-weight="700">Two funnels: concerns and remarkables</text>
+  <text x="32" y="68" font-size="13.5" fill="#475569">Every outcome carries both lists. A concern needs a decision from above; a remarkable only needs to be known.</text>
+
+  <!-- concerns -->
+  <rect x="24" y="86" width="604" height="638" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#sh)"/>
+  <text x="44" y="112" class="h">Concerns: somebody above has to decide or act</text>
+  <text x="44" y="130" class="q">e.g. “are the 120 seconds kept for retries still right?”</text>
+
+  <g filter="url(#sh)" stroke-width="1.5">
+    <rect x="176" y="150" width="300" height="66" rx="11" fill="#F5F3FF" stroke="#6D28D9"/>
+    <rect x="150" y="238" width="352" height="66" rx="11" fill="#FFFBEB" stroke="#B45309"/>
+    <rect x="124" y="326" width="404" height="66" rx="11" fill="#FFF7ED" stroke="#C2410C"/>
+    <rect x="98" y="414" width="456" height="66" rx="11" fill="#F0FDFA" stroke="#0F766E"/>
+    <rect x="72" y="502" width="508" height="66" rx="11" fill="#F0FDFA" stroke="#0F766E"/>
+    <rect x="46" y="590" width="560" height="66" rx="11" fill="#F0FDFA" stroke="#0F766E"/>
+  </g>
+  <text x="190" y="170" class="bh">Owner</text>
+  <text x="462" y="170" class="tier" fill="#6D28D9">human</text>
+  <text x="190" y="190" class="s">only what nobody else can decide or provide:</text>
+  <text x="190" y="205" class="s">asked once, with what the factory does meanwhile</text>
+
+  <text x="164" y="258" class="bh">Architect</text>
+  <text x="488" y="258" class="tier" fill="#B45309">frontier ~50×</text>
+  <text x="164" y="278" class="s">beyond the design, or work the goal can do without:</text>
+  <text x="164" y="293" class="s">plans it, defers it or drops it</text>
+
+  <text x="138" y="346" class="bh">Tech lead</text>
+  <text x="514" y="346" class="tier" fill="#C2410C">escalation ~20×</text>
+  <text x="138" y="366" class="s">everything within the design:</text>
+  <text x="138" y="381" class="s">a new task, part of an open task, or dismissed</text>
+
+  <text x="112" y="434" class="bh">PM</text>
+  <text x="540" y="434" class="tier" fill="#0F766E">workhorse ~2×</text>
+  <text x="112" y="454" class="s">merges duplicates; closes what is outdated or a trifle;</text>
+  <text x="112" y="469" class="s">folds it into a pending task; files simple upscopes</text>
+
+  <text x="86" y="522" class="bh">Reviewer (or the last agent of the flow)</text>
+  <text x="566" y="522" class="tier" fill="#0F766E">~2×</text>
+  <text x="86" y="542" class="s">dismisses what is not real or not material;</text>
+  <text x="86" y="557" class="s">the rest leaves the task with its outcome</text>
+
+  <text x="60" y="610" class="bh">Implementer and QA</text>
+  <text x="592" y="610" class="tier" fill="#0F766E">~2×</text>
+  <text x="60" y="630" class="s">fix what is small and in their scope, and report only the rest</text>
+
+  <g fill="none" stroke="#64748B" stroke-width="2" stroke-linecap="round" marker-end="url(#a64748B)">
+    <path d="M326,589 L326,571"/>
+    <path d="M326,501 L326,483"/>
+    <path d="M326,413 L326,395"/>
+    <path d="M326,325 L326,307"/>
+    <path d="M326,237 L326,219"/>
+  </g>
+  <text x="336" y="584" class="m">the rest goes up</text>
+  <text x="326" y="686" class="s" text-anchor="middle">Each stage first asks: is it real, is it material, is acting on it a net gain?</text>
+  <text x="326" y="704" class="s" text-anchor="middle">Dismissing is a normal result. Most stop early, so the expensive stages see few.</text>
+
+  <!-- remarkables -->
+  <rect x="640" y="86" width="296" height="638" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#sh)"/>
+  <text x="660" y="112" class="h">Remarkables: good to know</text>
+  <text x="660" y="130" class="q">differs from the plan; nobody decides</text>
+
+  <g filter="url(#sh)" stroke-width="1.5" fill="#EEF2FF" stroke="#4338CA">
+    <rect x="668" y="150" width="252" height="66" rx="11"/>
+    <rect x="668" y="326" width="252" height="66" rx="11"/>
+    <rect x="668" y="414" width="252" height="66" rx="11"/>
+    <rect x="668" y="590" width="252" height="66" rx="11"/>
+  </g>
+  <text x="682" y="170" class="bh">Iteration summary</text>
+  <text x="682" y="190" class="s">a few lines for the owner</text>
+  <text x="682" y="205" class="s">after each iteration</text>
+
+  <text x="682" y="344" class="bh">Tech lead reads them</text>
+  <text x="682" y="364" class="s">of tasks ended since its last look:</text>
+  <text x="682" y="379" class="s">what may open tasks build on now?</text>
+
+  <text x="682" y="434" class="bh">PM condenses them</text>
+  <text x="682" y="454" class="s">into a few lines of the iteration</text>
+  <text x="682" y="469" class="s">summary</text>
+
+  <text x="682" y="610" class="bh">Every task outcome</text>
+  <text x="682" y="630" class="q">“the plan said a JSON file, I used</text>
+  <text x="682" y="645" class="q">SQLite; nothing else builds on it”</text>
+
+  <g fill="none" stroke="#4338CA" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a4338CA)">
+    <path d="M794,589 L794,483"/>
+    <path d="M667,623 L654,623 L654,359 L665,359"/>
+    <path d="M921,447 L928,447 L928,183 L923,183"/>
+  </g>
+
+  <!-- history -->
+  <g fill="none" stroke="#64748B" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a64748B)">
+    <path d="M326,725 L326,743"/>
+    <path d="M788,725 L788,743"/>
+  </g>
+  <rect x="24" y="746" width="912" height="134" rx="14" fill="#F8FAFC" stroke="#1E293B" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="44" y="772" class="h">History, written by the kernel</text>
+  <text x="44" y="794" class="s">Each concern ends in one decision: dismissed · duplicate · part of task X · new task Y · addressed · not taken up.</text>
+  <text x="44" y="812" class="s">It keeps what was raised, how often and by whom, who decided and why, and which task came of it; remarkables beside them.</text>
+  <text x="44" y="830" class="s">The tech lead and the architect flow look up a topic that comes back; the owner can override a decision on the dashboard.</text>
+  <rect x="44" y="842" width="430" height="26" rx="13" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
+  <text x="259" y="859" font-size="11.5" font-weight="700" fill="#0F172A" text-anchor="middle">One self-build run: 114 tasks · 201 concerns · 30 follow-up tasks</text>
+</svg>
