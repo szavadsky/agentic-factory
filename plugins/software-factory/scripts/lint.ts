@@ -8,7 +8,10 @@ import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { outputKindOwnershipProblems } from "./check-output-kind-ownership.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
-import { dependencyLicenseProblems } from "./dependency-licenses.js";
+import {
+  dependencyLicenseProblems,
+  rootDependencyLicenseProblems,
+} from "./dependency-licenses.js";
 import { derivePurityProblems } from "./derive-purity-lint.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
@@ -78,6 +81,7 @@ export function lintGateProblems(root: string): string[] {
     ...ciWorkflowProblems(treeRoot),
     ...rootInstallProblems(treeRoot),
     ...dependencyLicenseProblems(root),
+    ...rootDependencyLicenseProblems(treeRoot),
     ...checkDocLinks(root),
     ...testPolicyProblems(root),
   ];

@@ -982,6 +982,7 @@
         "test/scripts/real-names-gate.test.ts",
         "test/scripts/replay-flow.test.ts",
         "test/scripts/replay-oracle.test.ts",
+        "test/scripts/root-dependency-licenses.test.ts",
         "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-flake-record.test.ts",
         "test/scripts/run-tests-timing-concerns.test.ts",
@@ -1032,6 +1033,10 @@
     ],
     "src/kernel/prompt-contract-config.ts": [
       "plugins/self-improve"
+    ],
+    "scripts/dependency-licenses.ts": [
+      "bun.lock",
+      "dependency-licenses.json"
     ],
     "scripts/gates.sh": [
       "scripts/gates.ts"

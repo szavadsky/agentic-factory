@@ -1,7 +1,10 @@
 # Dependency license policy from [[DependencyLicensing]].
 # Checked offline by `scripts/lint.ts` via `scripts/dependency-licenses.ts`.
-# After changing package.json / bun.lock, refresh the inventory with:
+# After changing package.json / bun.lock, refresh the package inventory with:
 #   bun scripts/dependency-licenses.ts --update
+# The repository root lockfile has its own inventory beside it; from the
+# package directory, refresh that one with:
+#   bun scripts/dependency-licenses.ts --update ../..
 allowedLicenses:
   - 0BSD
   - Apache-2.0

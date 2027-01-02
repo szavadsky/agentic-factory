@@ -6,11 +6,15 @@
  * single-package exceptions in `config/dependency-licenses.yaml`, using the
  * committed `dependency-licenses.json` inventory so lint runs offline.
  * Installed packages in `node_modules` are cross-checked against the inventory
- * so a stale or altered license cannot slip past lint.
+ * so a stale or altered license cannot slip past lint. A repository tree also
+ * checks its root `bun.lock` and `dependency-licenses.json` with the same
+ * policy; a bare package export has no repository policy above it and checks
+ * only the package lockfile.
  *
  * Usage:
  *   bun scripts/dependency-licenses.ts           # verify offline (exit 1 on problem)
  *   bun scripts/dependency-licenses.ts --update  # rebuild inventory (registry for other platforms)
+ *   bun scripts/dependency-licenses.ts --update ../..  # rebuild the root inventory too
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -24,13 +28,16 @@ import {
   type LicenseInventory,
   type LicenseInventoryEntry,
   type LicensePolicy,
+  type LicenseProblemLabels,
   LOCKFILE_NAME,
   type LockfileEntry,
   loadInventory,
   loadLicensePolicy,
+  PLUGIN_PROBLEM_LABELS,
   POLICY_REL,
   parseLockfile,
-  UPDATE_INVENTORY_COMMAND,
+  ROOT_PROBLEM_LABELS,
+  ROOT_POLICY_REL,
 } from "./dependency-licenses-core.js";
 
 const REGISTRY_CONCURRENCY = 16;
@@ -129,30 +136,31 @@ function scanInstalledLicenses(nodeModulesDir: string): Map<string, string> {
   return licenses;
 }
 
-/**
- * Offline dependency license check for `root`.
- * Returns `[]` on fixtures that contain none of `bun.lock`, the policy file,
- * or the inventory file; fails loudly if `bun.lock` exists without them.
- */
-export function dependencyLicenseProblems(root: string): string[] {
-  const lockFile = path.join(root, LOCKFILE_NAME);
-  const policyFile = path.join(root, POLICY_REL);
-  const inventoryFile = path.join(root, INVENTORY_NAME);
-  const hasLock = fs.existsSync(lockFile);
-  const hasPolicy = fs.existsSync(policyFile);
-  const hasInventory = fs.existsSync(inventoryFile);
+interface LicenseTreeCheck {
+  root: string;
+  lockFile: string;
+  policyFile: string;
+  inventoryFile: string;
+  labels: LicenseProblemLabels;
+}
+
+function licenseTreeProblems(tree: LicenseTreeCheck): string[] {
+  const { labels } = tree;
+  const hasLock = fs.existsSync(tree.lockFile);
+  const hasPolicy = fs.existsSync(tree.policyFile);
+  const hasInventory = fs.existsSync(tree.inventoryFile);
   if (!hasLock && !hasPolicy && !hasInventory) return [];
 
   const problems: string[] = [];
   if (!hasLock) {
-    return [`${LINT_PREFIX} missing ${LOCKFILE_NAME}`];
+    return [`${labels.prefix} missing ${labels.lockfile}`];
   }
   if (!hasPolicy) {
-    problems.push(`${LINT_PREFIX} missing ${POLICY_REL}`);
+    problems.push(`${labels.prefix} missing ${labels.policy}`);
   }
   if (!hasInventory) {
     problems.push(
-      `${LINT_PREFIX} missing ${INVENTORY_NAME}; run \`${UPDATE_INVENTORY_COMMAND}\``,
+      `${labels.prefix} missing ${labels.inventory}; run \`${labels.updateCommand}\``,
     );
   }
   if (problems.length > 0) return problems;
@@ -162,20 +170,69 @@ export function dependencyLicenseProblems(root: string): string[] {
   let policy: LicensePolicy;
   let inventory: LicenseInventory;
   try {
-    rawLock = fs.readFileSync(lockFile, "utf8");
+    rawLock = fs.readFileSync(tree.lockFile, "utf8");
     lockEntries = parseLockfile(rawLock);
-    policy = loadLicensePolicy(policyFile);
-    inventory = loadInventory(inventoryFile);
+    policy = loadLicensePolicy(tree.policyFile, labels.policy);
+    inventory = loadInventory(tree.inventoryFile);
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
-    return [`${LINT_PREFIX} ${detail}`];
+    return [`${labels.prefix} ${detail}`];
   }
 
-  const installed = scanInstalledLicenses(path.join(root, "node_modules"));
+  const installed = scanInstalledLicenses(path.join(tree.root, "node_modules"));
   return [
-    ...checkSyncProblems(rawLock, lockEntries, inventory),
-    ...checkLicenseProblems(lockEntries, inventory, installed, policy),
+    ...checkSyncProblems(rawLock, lockEntries, inventory, labels),
+    ...checkLicenseProblems(lockEntries, inventory, installed, policy, labels),
   ];
+}
+
+/**
+ * Offline dependency license check for the package `root`.
+ * Returns `[]` on fixtures that contain none of `bun.lock`, the policy file,
+ * or the inventory file; fails loudly if `bun.lock` exists without them.
+ */
+export function dependencyLicenseProblems(root: string): string[] {
+  return licenseTreeProblems({
+    root,
+    lockFile: path.join(root, LOCKFILE_NAME),
+    policyFile: path.join(root, POLICY_REL),
+    inventoryFile: path.join(root, INVENTORY_NAME),
+    labels: PLUGIN_PROBLEM_LABELS,
+  });
+}
+
+function repoRootProblems(treeRoot: string): string[] {
+  return licenseTreeProblems({
+    root: treeRoot,
+    lockFile: path.join(treeRoot, LOCKFILE_NAME),
+    policyFile: path.join(treeRoot, ROOT_POLICY_REL),
+    inventoryFile: path.join(treeRoot, INVENTORY_NAME),
+    labels: ROOT_PROBLEM_LABELS,
+  });
+}
+
+function isRepositoryRoot(root: string): boolean {
+  const pluginDir = path.join(root, "plugins", "software-factory");
+  return (
+    fs.existsSync(path.join(pluginDir, POLICY_REL)) ||
+    fs.existsSync(path.join(pluginDir, "package.json"))
+  );
+}
+
+/**
+ * Offline dependency license check for the repository root lockfile beside
+ * this package. Empty for a bare package export: no repository policy above
+ * it, so the package lints its own lockfile alone.
+ */
+export function rootDependencyLicenseProblems(treeRoot: string): string[] {
+  if (!fs.existsSync(path.join(treeRoot, ROOT_POLICY_REL))) return [];
+  return repoRootProblems(treeRoot);
+}
+
+function problemsAtRoot(root: string): string[] {
+  return isRepositoryRoot(root)
+    ? repoRootProblems(root)
+    : dependencyLicenseProblems(root);
 }
 
 async function fetchRegistryLicense(
@@ -279,11 +336,11 @@ if (import.meta.main) {
       console.error(`${LINT_PREFIX} failed to update inventory: ${detail}`);
       process.exit(1);
     }
-    const problems = dependencyLicenseProblems(root);
+    const problems = problemsAtRoot(root);
     for (const problem of problems) console.error(problem);
     process.exit(problems.length > 0 ? 1 : 0);
   }
-  const problems = dependencyLicenseProblems(root);
+  const problems = problemsAtRoot(root);
   for (const problem of problems) console.error(problem);
   process.exit(problems.length > 0 ? 1 : 0);
 }

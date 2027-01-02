@@ -27,6 +27,8 @@ export const TREE_INPUTS: readonly string[] = [
   ".gitignore",
   ".github/workflows/ci.yml",
   "bootstrap",
+  "bun.lock",
+  "dependency-licenses.json",
   "plugins/self-improve",
 ];
 
