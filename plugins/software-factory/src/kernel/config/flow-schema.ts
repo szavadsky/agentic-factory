@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { dagEdges, topoSort } from "../dag.js";
+import { stepGitAccess } from "../flow-steps.js";
 import type {
   BoundaryStep,
   BuiltinIngestionId,
@@ -148,9 +149,13 @@ export const changesSchema = z
   })
   .strict();
 
+export const stepGitAccessSchema = z.enum(["read", "write"]);
+
 /** One flow step; `review` marks the step that consumes a review round. */
 export const flowStepSchema = baseStepSchema
   .extend({
+    /** Git access: `read` discards edits and local commits after the turn; `write` commits them. */
+    git: stepGitAccessSchema.optional(),
     semaphores: z.array(z.string().min(1)).optional(), // named step limits
     /** Record-relative outcome path; absent writes outcome/<id>.yaml. */
     outcomePath: z.string().min(1).optional(),
@@ -350,6 +355,17 @@ export const flowSchema = flowBaseSchema
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           message: `target "${target}" names no step`,
+          path: ["on", key],
+        });
+      }
+    }
+    const resolvedOn = resolveFlowTargets(flow.steps, flow.on);
+    for (const key of ["conflict", "red"] as const) {
+      const target = resolvedOn?.[key];
+      if (target !== undefined && stepGitAccess(target) === "read") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `on.${key} target "${target.id}" is read-only (git: read) and cannot repair`,
           path: ["on", key],
         });
       }

@@ -63,6 +63,7 @@ export type {
   PmFlowStep,
   RepairSpec,
   RoleAliasRef,
+  StepGitAccess,
   TurnSpec,
 } from "./types/flow.js";
 export {

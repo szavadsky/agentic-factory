@@ -1,6 +1,6 @@
 /** Persisted records become engine events here, and nowhere else. */
 import { DEV_PIPELINE_STEP } from "../dev-cicd-types.js";
-import { TECH_LEAD_STEP } from "../steps.js";
+import { CLEANLINESS_STEP, TECH_LEAD_STEP } from "../steps.js";
 import type { FlowDefinition, StepRecord, TaskFile } from "../types.js";
 import {
   advance,
@@ -21,6 +21,7 @@ const SCRIPT_EVENTS: Record<string, FlowEvent["kind"]> = {
   checks: "gate",
   merge: "landing",
   "merge-checks": "free",
+  [CLEANLINESS_STEP]: "cleanliness",
   debt: "free",
   setup: "free",
   "pm-validate": "free",

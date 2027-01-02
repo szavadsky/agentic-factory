@@ -66,9 +66,12 @@ export function isFixTurn(
   state: TaskState,
   stepId: string,
 ): boolean {
+  const steps = agentSteps(flow);
+  if (state.cleanlinessRevision === true && steps[0]?.id === stepId) {
+    return true;
+  }
   const bumped = state.round > 1 || state.gateFix === true;
   if (!bumped) return false;
-  const steps = agentSteps(flow);
   if (steps[0]?.id === stepId) return true;
   if (redStep(flow)?.id === stepId) return true;
   // A DAG's parallel steps and a judge's explicit change target also replay

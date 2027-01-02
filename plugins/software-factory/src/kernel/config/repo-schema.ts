@@ -215,6 +215,14 @@ export const repoConfigSchema = z
     parkRoutes: z
       .partialRecord(storedCauseKindSchema, parkRouteSchema)
       .optional(),
+    cleanliness: z
+      .object({
+        maxFileSizeBytes: z.number().int().positive().optional(),
+        allowedExtensions: z.array(z.string().min(1)).optional(),
+        allowedFiles: z.array(z.string().min(1)).optional(),
+      })
+      .strict()
+      .optional(),
     /**
      * Landing squash commit message template; absent keeps `factory: merge {{taskSlug}}`.
      * Only the manifest repo's `repo.yaml` is read; sibling `repo.yaml` files are ignored.

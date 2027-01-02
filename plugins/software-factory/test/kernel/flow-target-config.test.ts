@@ -231,4 +231,56 @@ describe("flow targets config", () => {
       removeTreeSync(root);
     }
   });
+
+  it("rejects a read-only conflict or red target and allows a read-only stuck target", () => {
+    const root = tmpRepo();
+    try {
+      fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+      const write = (onLine: string, reviewExtra = "") =>
+        fs.writeFileSync(
+          path.join(root, ".factory/process.yaml"),
+          [
+            "flows:",
+            "  custom:",
+            "    steps:",
+            "      - id: draft",
+            "        prompt: implementer",
+            "        alias: implementer",
+            "        git: write",
+            "      - id: review",
+            "        prompt: reviewer",
+            "        alias: reviewer",
+            "        review: true",
+            reviewExtra,
+            `    ${onLine}`,
+            "",
+          ].join("\n"),
+        );
+
+      write("on: { conflict: review }");
+      expect(() => loadConfigs(root)).toThrow(
+        /on\.conflict target "review" is read-only/,
+      );
+      write("on: { red: review }");
+      expect(() => loadConfigs(root)).toThrow(
+        /on\.red target "review" is read-only/,
+      );
+      write(
+        "on: { red: { id: checker, prompt: reviewer, alias: reviewer, git: read } }",
+      );
+      expect(() => loadConfigs(root)).toThrow(
+        /on\.red target "checker" is read-only/,
+      );
+      write("on: { stuck: review }");
+      expect(loadConfigs(root).process.flows.custom!.on?.stuck?.id).toBe(
+        "review",
+      );
+      write("on: { conflict: review, red: review }", "        git: write");
+      expect(loadConfigs(root).process.flows.custom!.on?.red?.id).toBe(
+        "review",
+      );
+    } finally {
+      removeTreeSync(root);
+    }
+  });
 });

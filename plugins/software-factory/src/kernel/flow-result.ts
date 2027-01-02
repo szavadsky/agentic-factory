@@ -4,6 +4,7 @@
  * engine derives for this turn, and the gates its derived phase still owes.
  * The turn's next step is dispatched from that derived state.
  */
+import { CLEANLINESS_STEP } from "./cleanliness.js";
 import { derive } from "./derive.js";
 import { escalateFrontClassToBigger, readFrontClass } from "./flow-context.js";
 import { runTaskGates } from "./flow-gates.js";
@@ -149,7 +150,12 @@ export async function handleStepResult(
     );
   }
   const recs = (await runtime.store.listRecords()).filter(
-    (r) => r.slug === task.slug && r.seq <= record.seq,
+    (r) =>
+      r.slug === task.slug &&
+      (r.seq <= record.seq ||
+        (r.step === CLEANLINESS_STEP &&
+          record.commit !== undefined &&
+          r.commit === record.commit)),
   );
   const derived = derive([task], recs, { [task.flow]: flow }).tasks[task.slug];
   const settlerTurn =

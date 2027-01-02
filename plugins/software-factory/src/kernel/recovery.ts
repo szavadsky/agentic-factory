@@ -1,10 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import {
-  worktreeConflictDetail,
-  worktreeConflicts,
-} from "../core/git/merge.js";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import { writeYamlAtomic } from "../core/records/io.js";
@@ -15,9 +11,8 @@ import {
   presentedOutcomePath,
 } from "./agent/launch-folder-records.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
-import { formatCause } from "./cause.js";
-import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
+import { settleInterruptedTask } from "./recovery-trees.js";
 import { legacyFyiConcernIndexes } from "./legacy-outcome.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
 import { dropUnofferedDismissals } from "./output-kind.js";
@@ -318,29 +313,9 @@ async function closeUnendedRecords(
   return { closed, adopted: adoptedCount, closedRecords };
 }
 
-async function recoveredWorktreeConflict(
-  ensured: Awaited<ReturnType<typeof ensureTaskWorktree>>,
-): Promise<string[]> {
-  const conflictDetails: string[] = [];
-  for (const entry of ensured.repos) {
-    const conflictDetail = worktreeConflictDetail(
-      await worktreeConflicts(entry.path),
-    );
-    if (conflictDetail) {
-      conflictDetails.push(
-        ensured.repos.length > 1
-          ? `${path.basename(entry.repoRoot)}: ${conflictDetail}`
-          : conflictDetail,
-      );
-    }
-  }
-  return conflictDetails.sort();
-}
-
 /**
- * Commits the tree of every interrupted agent turn the dead launch left
- * behind, so dispatch relaunches from committed work instead of a dirty
- * worktree whose changes the next turn would discard.
+ * Commits or restores (for read-only steps) the tree of every interrupted
+ * agent turn the dead launch left behind, so dispatch relaunches cleanly.
  */
 async function commitInterruptedTrees(
   runtime: KernelRuntime,
@@ -349,7 +324,8 @@ async function commitInterruptedTrees(
   const bySlug = new Map<string, StepRecord>();
   for (const record of records) {
     if (record.actor !== "agent" || record.slug === undefined) continue;
-    if (!bySlug.has(record.slug)) bySlug.set(record.slug, record);
+    const prev = bySlug.get(record.slug);
+    if (!prev || record.seq >= prev.seq) bySlug.set(record.slug, record);
   }
   if (bySlug.size === 0) return;
   const tasks = await runtime.store.listTasks();
@@ -371,23 +347,7 @@ async function commitInterruptedTrees(
       );
       continue;
     }
-    const conflictDetails = await recoveredWorktreeConflict(ensured);
-    if (conflictDetails.length > 0) {
-      logger.warn(
-        `[factory] could not commit recovered turn of ${slug}: refusing to commit a worktree with ${conflictDetails.join("; ")}`,
-      );
-      continue;
-    }
-    const result = await commitStep(
-      runtime,
-      { iteration: record.iteration, slug, round: record.round },
-      ensured.path,
-      `factory: ${slug} commit recovered turn`,
-    );
-    if (result.cause !== undefined)
-      logger.warn(
-        `[factory] could not commit recovered turn of ${slug}: ${formatCause(result.cause)}`,
-      );
+    await settleInterruptedTask(runtime, slug, record, task.flow, ensured);
   }
 }
 

@@ -422,6 +422,7 @@
         "test/kernel/subscription-drain.test.ts",
         "test/kernel/change-summary.test.ts",
         "test/kernel/large-unusual-file-merges.test.ts",
+        "test/kernel/step-git-access.test.ts",
         "test/kernel/verdict-edit-cleanliness.test.ts",
         "test/kernel/verdict-correction-tree-scope.test.ts",
         "test/kernel/config-reload-non-flow.test.ts",

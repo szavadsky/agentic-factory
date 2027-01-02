@@ -8,10 +8,19 @@ import { unmergedFiles } from "../core/git/merge.js";
 import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
-import { commitStep } from "./flow-commit.js";
+import { CLEANLINESS_STEP, runCleanlinessCheck } from "./cleanliness.js";
+import {
+  captureStartHeads,
+  commitStep,
+  restoreTaskRepos,
+} from "./flow-commit.js";
 import { compactSession, followUpAllowsReuse } from "./flow-context.js";
 import { dagUpstream } from "./dag.js";
+import { flowRevisionOf } from "./flow-revision.js";
+import { stepGitAccess } from "./flow-steps.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { scriptMeta } from "./record.js";
+import { taskArchitect } from "./tasks.js";
 import {
   agentSteps,
   isAcceptanceStep,
@@ -167,11 +176,96 @@ async function commitTurn(
   };
 }
 
+/** Restores a read-only turn's worktrees to its recorded start commit; compacts if reusable. */
+async function restoreReadOnlyTurn(
+  run: StepRun,
+  record: StepRecord,
+  outcome: StepRecord["outcome"],
+  live: SessionRef | undefined,
+) {
+  const { runtime, task, state, step, ensured } = run;
+  const branches = new Map(
+    ensured.repos.map((entry) => [entry.repoRoot, entry.branch]),
+  );
+  const { head: commit, tree } = await restoreTaskRepos(
+    runtime,
+    task.slug,
+    ensured.path,
+    record,
+    branches,
+  );
+  const restored = { commit, tree };
+  if (!outcome || !live || !mayReuse(run, outcome)) return restored;
+  const compacted = await compactSession(runtime, live, {
+    review: step.review === true,
+    round: state.round,
+  });
+  if (!compacted) return restored;
+  return {
+    ...restored,
+    session: compacted.session,
+    ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
+  };
+}
+
+/** Runs the once-per-revision cleanliness check after a read-write turn commits. */
+async function checkCleanlinessAfterCommit(
+  run: StepRun,
+  record: StepRecord,
+  outcome: StepRecord["outcome"],
+  settled: { commit?: string; tree?: string; cause?: unknown },
+): Promise<void> {
+  if (
+    settled.cause !== undefined ||
+    settled.commit === undefined ||
+    settled.tree === undefined ||
+    record.startTree === undefined ||
+    settled.tree === record.startTree ||
+    outcome === undefined ||
+    run.tracked!.timedOut() ||
+    run.signals?.aborted === true ||
+    run.state.cleanlinessRevision === true
+  )
+    return;
+  const decision = runOutputKind(run).decide(outcome);
+  if (decision?.kind === "end") return;
+  const alreadyChecked = run.records.some(
+    (rec) =>
+      rec.slug === run.task.slug &&
+      rec.step === CLEANLINESS_STEP &&
+      (rec.revision ?? 0) === run.task.revision,
+  );
+  if (alreadyChecked) return;
+  const check = await runCleanlinessCheck(
+    run.runtime,
+    run.task.slug,
+    run.ensured.path,
+    record.startTree,
+    settled.tree,
+  );
+  if (check.ok) return;
+  await run.runtime.store.appendRecord(
+    scriptMeta(run.iteration, CLEANLINESS_STEP, {
+      slug: run.task.slug,
+      round: run.state.round,
+      revision: run.task.revision,
+      architect: taskArchitect(run.task),
+      flowRevision: flowRevisionOf(run.flow),
+    }),
+    {
+      ok: false,
+      commit: settled.commit,
+      tree: settled.tree,
+      checks: [check],
+      cause: makeCause("note", check.output),
+    },
+  );
+}
+
 /**
- * The settle hook: reap a timed-out orphan, the merge or commit, session
- * compaction, and settling a branch-switching turn onto its task branch.
- * Every outcome commits its worktree files — success, failure, abort,
- * timeout — so the next turn starts from the committed tree.
+ * The settle hook: reap a timed-out orphan, restore a read-only turn or
+ * commit a read-write turn, run the one-shot cleanliness check after a
+ * read-write commit, compact the session, and settle a branch-switching turn.
  */
 function settleTurn(run: StepRun) {
   return async (
@@ -180,6 +274,9 @@ function settleTurn(run: StepRun) {
     live: SessionRef | undefined,
   ) => {
     if (run.tracked!.timedOut()) await run.tracked!.waitSettled();
+    if (stepGitAccess(run.step) === "read") {
+      return restoreReadOnlyTurn(run, _record, outcome, live);
+    }
     if (run.resolve) {
       if (
         run.tracked!.timedOut() &&
@@ -193,7 +290,9 @@ function settleTurn(run: StepRun) {
     const staged = !run.pendingResolve || (await stagePendingMerges(run));
     if (!staged) return {};
     const settled = await commitTurn(run, outcome, live);
-    return settleAndRefresh(run, settled);
+    const refreshed = await settleAndRefresh(run, settled);
+    await checkCleanlinessAfterCommit(run, _record, outcome, refreshed);
+    return refreshed;
   };
 }
 
@@ -238,6 +337,11 @@ export async function runTurn(
       : []),
     ...(simpleUpscopeIds.length > 0 ? ["concernDismissals"] : []),
   ];
+  const startHeads = await captureStartHeads(
+    runtime,
+    task.slug,
+    run.ensured.path,
+  );
   return runAgentTurn(runtime, {
     target,
     cwd: run.turnCwd!,
@@ -250,6 +354,7 @@ export async function runTurn(
         ? {}
         : { outcomePath: step.outcomePath }),
       base: run.baseHash,
+      ...startHeads,
       taskHash: materialHash(task),
       ...(role === "settler" ? { signalKind: state.pendingSignal!.kind } : {}),
     },

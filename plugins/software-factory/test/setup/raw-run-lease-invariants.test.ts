@@ -295,10 +295,15 @@ describe("raw-run lease invariants", () => {
         "foreign holder heartbeat renewed",
         5_000,
       );
+      const renewed = expiry();
+      // The 150ms TTL can lapse between renewal observation and the status
+      // read on a loaded host; freezing now inside the renewed window keeps
+      // the assertion about visibility, not wall-clock luck.
       expect(
         readLeaseStoreStatus({
           dbPath,
           os: hostProbes(() => undefined),
+          now: () => renewed - 1,
         }).holds,
       ).toHaveLength(1);
     } finally {

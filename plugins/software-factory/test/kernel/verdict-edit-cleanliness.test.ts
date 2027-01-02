@@ -381,6 +381,16 @@ describe("unresolvedVerdictEdit over records", () => {
 describe("a settler-sent correction lands without the verdict turn's file", () => {
   it("review writes comparison.yaml, settler sends changes, author removes it, squash lacks it", async () => {
     await runDispatchScenario({
+      // Explicitly opt review into git: write to test verdict-edit defense-in-depth.
+      repo: {
+        process: {
+          flows: {
+            "implement-review": {
+              steps: [{ id: "review", git: "write" }],
+            },
+          },
+        },
+      },
       tasks: [task("task", { scope: ["task.txt", "comparison.yaml"] })],
       script: (harness) => {
         harness.script(

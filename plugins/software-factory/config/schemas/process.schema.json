@@ -46,6 +46,13 @@
                           "type": "string",
                           "minLength": 1
                         },
+                        "git": {
+                          "type": "string",
+                          "enum": [
+                            "read",
+                            "write"
+                          ]
+                        },
                         "schema": {
                           "type": "string",
                           "minLength": 1
@@ -236,6 +243,13 @@
                             "type": "string",
                             "minLength": 1
                           },
+                          "git": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write"
+                            ]
+                          },
                           "schema": {
                             "type": "string",
                             "minLength": 1
@@ -422,6 +436,13 @@
                             "type": "string",
                             "minLength": 1
                           },
+                          "git": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write"
+                            ]
+                          },
                           "schema": {
                             "type": "string",
                             "minLength": 1
@@ -607,6 +628,13 @@
                           "role": {
                             "type": "string",
                             "minLength": 1
+                          },
+                          "git": {
+                            "type": "string",
+                            "enum": [
+                              "read",
+                              "write"
+                            ]
                           },
                           "schema": {
                             "type": "string",
@@ -816,6 +844,13 @@
                     "role": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "git": {
+                      "type": "string",
+                      "enum": [
+                        "read",
+                        "write"
+                      ]
                     },
                     "schema": {
                       "type": "string",
@@ -2010,6 +2045,13 @@
             "type": "string",
             "minLength": 1
           },
+          "git": {
+            "type": "string",
+            "enum": [
+              "read",
+              "write"
+            ]
+          },
           "schema": {
             "type": "string",
             "minLength": 1
@@ -2198,6 +2240,13 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "git": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "write"
+                  ]
+                },
                 "schema": {
                   "type": "string",
                   "minLength": 1
@@ -2384,6 +2433,13 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "git": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "write"
+                  ]
+                },
                 "schema": {
                   "type": "string",
                   "minLength": 1
@@ -2569,6 +2625,13 @@
                 "role": {
                   "type": "string",
                   "minLength": 1
+                },
+                "git": {
+                  "type": "string",
+                  "enum": [
+                    "read",
+                    "write"
+                  ]
                 },
                 "schema": {
                   "type": "string",
